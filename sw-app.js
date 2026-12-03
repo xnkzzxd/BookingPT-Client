@@ -6,12 +6,12 @@
  * Penyimpanan cache itu satu per origin dan dipakai bersama service worker lain (app/sw.js: 'xnk-app-v…', pembungkus lama:
  * 'xnk-off-…', salinan lain berkas ini di cakupan lain), jadi tiap worker hanya menghapus awalannya sendiri.
  */
-var HASH = "c2f0b6a97f";
+var HASH = "3b9b3c514a";
 // Awalan cache mengikuti cakupan worker (akar dan /next/ menjalankan berkas ini bersamaan di origin yang sama dan tidak boleh
 // saling menghapus cache): 'xnk-page-root-…', 'xnk-page-next-…'.
 var PREFIX = 'xnk-page-' + (new URL(self.registration.scope).pathname.replace(/^\/|\/$/g, '').replace(/[^a-z0-9]+/gi, '-') || 'root') + '-';
 var CACHE = PREFIX + HASH;
-var ASSETS = ["app.f5113dcc8c.js","bagikan.bc6fac2300.js","config.js","host-local.dfbefc8b59.js","offline.b44e4c2f5c.css","offline.e4a82eccac.js","scripts.4a453b5d42.js","theme.04f6d03b01.css"];   // alamat relatif terhadap berkas ini
+var ASSETS = ["app.3de3170e91.js","bagikan.bc6fac2300.js","config.js","host-local.dfbefc8b59.js","offline.b44e4c2f5c.css","offline.e4a82eccac.js","scripts.4a453b5d42.js","theme.62e10d7c2f.css"];   // alamat relatif terhadap berkas ini
 var LIBS = ['https://xnk.my.id/exercises/exercises.min.json', 'https://xnk.my.id/foods/foods.min.json',
   'https://xnk.my.id/figure/figure.min.json', 'https://xnk.my.id/figure/rig.min.json'];
 var GIF_BASE = 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/', GIF_CACHE = 'xnk-gif-v1', GIF_MAX = 150;
