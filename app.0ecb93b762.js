@@ -6230,11 +6230,14 @@
   // Data statis dari GitHub Pages (exercises/exercises.min.json), dimuat malas saat dicari, bukan lewat Apps Script.
   // Satu lembar cari untuk editor program / rutinitas (kembali ke lembar program) dan mode latihan. GIF di-hotlink (bukan disimpan)
   // untuk coach dan klien (keputusan pemilik, Fase O); kredit pustaka selalu tampil.
-  const EX_URL = 'https://xnk.my.id/exercises/exercises.min.json', EX_KEY = 'xnk_ex_lib_v4', EX_SHOW = 20, EX_RECENT = 'xnk_ex_recent';
+  const EX_URL = 'https://xnk.my.id/exercises/exercises.min.json', EX_KEY = 'xnk_ex_lib_v5', EX_SHOW = 20, EX_RECENT = 'xnk_ex_recent';
+  // Fase AI Rilis 2a: video + poster milik kita (exercises/media/<v>.mp4|jpg) dan langkah cara gerak (howto.min.json),
+  // dihitung dari alamat pustaka supaya hub (/_lib/exercises/) dan demo memakai salinannya sendiri.
+  const EX_MEDIA = EX_URL.replace(/[^/]+$/, 'media/'), EX_HOWTO = EX_URL.replace(/[^/]+$/, 'howto.min.json');
   let exLib = null;
   const exs = { onPick: null, ret: '', limit: EX_SHOW, extra: [], sel: [], hist: '', data: null, creating: false };
   const WK_EQUIP = { 'body weight': 'Berat badan', 'dumbbell': 'Dumbbell', 'cable': 'Kabel', 'barbell': 'Barbell', 'leverage machine': 'Mesin', 'band': 'Band', 'smith machine': 'Smith machine', 'kettlebell': 'Kettlebell',
-    'weighted': 'Beban tambahan', 'stability ball': 'Bola stabilitas', 'ez barbell': 'EZ bar', 'assisted': 'Dibantu', 'sled machine': 'Sled', 'medicine ball': 'Medicine ball', 'rope': 'Tali', 'roller': 'Roller', 'resistance band': 'Resistance band', 'olympic barbell': 'Barbell olimpiade', 'trap bar': 'Trap bar' };
+    'weighted': 'Beban tambahan', 'stability ball': 'Bola stabilitas', 'ez barbell': 'EZ bar', 'assisted': 'Dibantu', 'sled machine': 'Sled', 'medicine ball': 'Medicine ball', 'rope': 'Tali', 'roller': 'Roller', 'resistance band': 'Resistance band', 'olympic barbell': 'Barbell olimpiade', 'trap bar': 'Trap bar', 'suspension': 'Suspension (TRX)' };
   const exCap = s => { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); };
   // Fase U: nama tampilan ala Hevy dari pustaka (v2: `n` = nama, `r` = nama mentah). Baris lama di sheet tidak diubah;
   // gerakan yang punya Exercise ID tampil dengan nama pustaka saat pustaka sudah ada di perangkat.
@@ -6252,7 +6255,7 @@
     return d;
   }
   function exLibSync() {
-    if (!exLib) { try { ['xnk_ex_lib_v1', 'xnk_ex_lib_v2', 'xnk_ex_lib_v3'].forEach(function (k) { localStorage.removeItem(k); }); const c = localStorage.getItem(EX_KEY); if (c) exLib = exUnpack(JSON.parse(c)); } catch (e) {} }
+    if (!exLib) { try { ['xnk_ex_lib_v1', 'xnk_ex_lib_v2', 'xnk_ex_lib_v3', 'xnk_ex_lib_v4'].forEach(function (k) { localStorage.removeItem(k); }); const c = localStorage.getItem(EX_KEY); if (c) exLib = exUnpack(JSON.parse(c)); } catch (e) {} }
     return exLib;
   }
   /** Item pustaka (gerakan utama untuk duplikat) atau null bila pustaka belum ada di perangkat. */
@@ -6346,7 +6349,7 @@
     if (!exLib) { setHTML(box, html + '<p class="li-sub" style="padding:12px 0">Memuat pustaka gerakan…</p>'); return; }
     if (!exs.sorted) exs.sorted = exLib.items.filter(x => !x.h).sort((a, b) => a.n.localeCompare(b.n));
     const qw = q ? q.replace(/-/g, ' ').split(/\s+/).filter(Boolean) : [];   // tiap kata harus ada, urutan bebas ("pulldown cable")
-    let hits = exs.sorted.filter(x => (!part || x.b === part) && (!eq || x.q === eq) && (!qw.length || (function (hay) { return qw.every(function (w) { return hay.indexOf(w) !== -1; }); })((x.n + ' ' + (x.r || '') + ' ' + x.t + ' ' + x.q + ' ' + (x.a || '')).toLowerCase().replace(/-/g, ' '))));
+    let hits = exs.sorted.filter(x => (!part || x.b === part) && (!eq || x.q === eq) && (!qw.length || (function (hay) { return qw.every(function (w) { return hay.indexOf(w) !== -1; }); })((x.n + ' ' + (x.r || '') + ' ' + (x.o || '') + ' ' + (x.k || '') + ' ' + x.t + ' ' + x.q + ' ' + (x.a || '')).toLowerCase().replace(/-/g, ' '))));
     // Cari: nama yang diawali kata itu dulu, lalu yang memuatnya di nama, lalu sisanya (otot/alat); nama pendek dulu.
     if (q) { const rank = x => { const nl = x.n.toLowerCase(); return nl.indexOf(q) === 0 ? 0 : (nl.indexOf(q) !== -1 || String(x.r || '').indexOf(q) !== -1 ? 1 : 2); }; hits = hits.map(x => [rank(x), x]).sort((a, b) => a[0] - b[0] || a[1].n.length - b[1].n.length).map(p => p[1]); }
     html += '<p class="label exs-lbl">' + (q || part || eq ? hits.length + ' gerakan' : 'Semua gerakan (A–Z)') + '</p>' + (hits.slice(0, exs.limit).map(exsRowLib).join('') || '<p class="li-sub" style="padding:8px 0">Tidak ada gerakan yang cocok. Ketuk Buat untuk gerakan sendiri.</p>');
@@ -6394,7 +6397,7 @@
     let best = null, top = 0;
     exLib.items.forEach(function (x) {
       if (x.h) return;
-      const hay = (x.n + ' ' + (x.r || '') + ' ' + (x.a || '')).toLowerCase();
+      const hay = (x.n + ' ' + (x.r || '') + ' ' + (x.o || '') + ' ' + (x.k || '') + ' ' + (x.a || '')).toLowerCase();
       const hit = ws.filter(w => hay.indexOf(w) !== -1).length;
       const sc = hit / (ws.length + x.n.split(' ').length * 0.25);
       if (hit && sc > top) { top = sc; best = x; }
@@ -6959,26 +6962,84 @@
       (style ? '<style>' + style + '</style>' : '') + eq + order.map(seg).join('') + '</svg>';
   }
   window.rigSync = rigSync; window.rigEnsure = rigEnsure; window.rigPatOf = rigPatOf; window.rigSvg = rigSvg;
-  /** Gambar kecil gerakan: GIF pustaka dulu (keputusan owner 2026-11-16), lalu figur sendiri (tanpa GIF / gagal dimuat), lalu ikon. */
+  /** Gambar kecil gerakan: poster video milik kita (Rilis 2a, diam), lalu GIF pustaka (keputusan owner 2026-11-16), lalu figur
+   *  sendiri (tanpa gambar / gagal dimuat), lalu ikon. Daftar hanya menampilkan gambar diam atau GIF, tidak pernah video. */
   function exGifUrl(x) { return x && x.g && exLib ? exLib.base + x.g : ''; }
+  function exPosterUrl(x) { return x && x.v ? EX_MEDIA + x.v + '.jpg' : ''; }
+  function exVideoUrl(x) { return x && x.v ? EX_MEDIA + x.v + '.mp4' : ''; }
   function exThumb(o, cls, x) {
-    const p = rigPatOf(o), u = exGifUrl(x);
-    if (u) return '<img class="' + cls + ' ex-gif ex-load" loading="lazy" decoding="async" alt="" src="' + h(u) + '" data-cls="' + h(cls) + '" data-pat="' + h(p) + '" onload="this.classList.remove(\'ex-load\')" onerror="window.exImgFail(this)">';
+    const p = rigPatOf(o), u = exPosterUrl(x) || exGifUrl(x);
+    if (u) return '<img class="' + cls + ' ex-gif ex-load" loading="lazy" decoding="async" alt="" src="' + h(u) + '" data-cls="' + h(cls) + '" data-pat="' + h(p) + '" data-gif="' + h(exPosterUrl(x) ? exGifUrl(x) : '') + '" onload="this.classList.remove(\'ex-load\')" onerror="window.exImgFail(this)">';
     if (p) return '<span class="' + cls + ' rig-th" aria-hidden="true">' + rigSvg(p, { sex: o.sex }) + '</span>';
     return '<span class="' + cls + ' ph" aria-hidden="true">' + icon('dumbbell') + '</span>';
   }
-  // GIF gagal dimuat (tanpa sinyal dan belum tersimpan): figur sendiri bila ada pola, kalau tidak ikon / hilang.
+  // Gambar gagal dimuat (tanpa sinyal dan belum tersimpan): GIF bila poster yang gagal, lalu figur sendiri bila ada pola,
+  // kalau tidak ikon / hilang.
   window.exImgFail = function (el) {
+    const gif = el.getAttribute('data-gif');
+    if (gif) { el.removeAttribute('data-gif'); el.src = gif; return; }
     const cls = el.getAttribute('data-cls') || '', p = el.getAttribute('data-pat') || '', big = el.hasAttribute('data-big');
     const fig = p && rigSync() ? rigSvg(p, { anim: big }) : '';
     if (big) { if (fig) el.outerHTML = fig; else if (el.parentNode) el.parentNode.remove(); return; }
     el.outerHTML = fig ? '<span class="' + cls + ' rig-th" aria-hidden="true">' + fig + '</span>' : '<span class="' + cls + ' ph" aria-hidden="true">' + icon('dumbbell') + '</span>';
   };
-  /** Contoh gerakan ukuran besar (GIF bergerak; figur sendiri sebagai cadangan). '' bila tidak ada keduanya. */
+  // Video besar: diputar hanya selama terlihat (IntersectionObserver), berhenti saat lembar ditutup atau halaman disembunyikan.
+  // Gerak dikurangi: tidak diputar sendiri, poster + tombol putar. Tanpa sinyal: poster (tersimpan oleh service worker).
+  const exReduce = function () { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); };
+  let exVidIo = null;
+  function exVidWatch() {
+    document.querySelectorAll('video.ex-vid:not([data-w])').forEach(function (v) {
+      v.setAttribute('data-w', '1');
+      if (!('IntersectionObserver' in window)) return;
+      if (!exVidIo) exVidIo = new IntersectionObserver(function (es) {
+        es.forEach(function (e) {
+          const v = e.target;
+          if (e.isIntersecting && !document.hidden && v.getAttribute('data-play') === '1') { const pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); }
+          else if (!v.paused) v.pause();
+        });
+      }, { threshold: 0.2 });
+      exVidIo.observe(v);
+    });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) document.querySelectorAll('video.ex-vid').forEach(function (v) { if (!v.paused) v.pause(); });
+  });
+  window.exVidFail = function (el) {
+    const box = el.parentNode, poster = el.getAttribute('poster') || '', gif = el.getAttribute('data-gif') || '';
+    if (exVidIo) exVidIo.unobserve(el);
+    if (!box) return;
+    box.innerHTML = '<img class="ex-load" decoding="async" alt="' + h(el.getAttribute('aria-label') || '') + '" src="' + h(gif || poster) + '" data-big data-pat="' + h(el.getAttribute('data-pat') || '') + '"' +
+      (gif && poster ? ' data-gif="' + h(poster) + '"' : '') + ' onload="this.classList.remove(\'ex-load\')" onerror="window.exImgFail(this)">';
+  };
+  window.exVidPlay = function (btn) {
+    const v = btn.parentNode && btn.parentNode.querySelector('video');
+    if (!v) return;
+    v.setAttribute('data-play', '1'); btn.remove();
+    const pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
+  };
+  /** Contoh gerakan ukuran besar: video milik kita, lalu GIF bergerak, lalu figur sendiri. '' bila tidak ada semuanya. */
   function exBigHtml(o, x, sex) {
-    const p = rigPatOf(o), u = exGifUrl(x), label = exNm(o) + ': contoh gerakan';
+    const p = rigPatOf(o), vid = exVideoUrl(x), u = exGifUrl(x), label = exNm(o) + ': contoh gerakan';
+    if (vid) {
+      const still = exReduce();
+      setTimeout(exVidWatch, 0);
+      return '<div class="rig-big ex-big ex-big-v"><video class="ex-vid" muted loop playsinline disablepictureinpicture preload="' + (still ? 'none' : 'auto') + '" poster="' + h(exPosterUrl(x)) + '" src="' + h(vid) + '"' +
+        ' aria-label="' + h(label) + '" data-pat="' + h(p) + '" data-gif="' + h(u) + '" data-play="' + (still ? '0' : '1') + '" onerror="window.exVidFail(this)"></video>' +
+        (still ? '<button type="button" class="ex-play" onclick="window.exVidPlay(this)" aria-label="Putar contoh gerakan">' + icon('play') + '</button>' : '') + '</div>';
+    }
     if (u) return '<div class="rig-big ex-big"><img class="ex-load" decoding="async" alt="' + h(label) + '" src="' + h(u) + '" data-big data-pat="' + h(p) + '" onload="this.classList.remove(\'ex-load\')" onerror="window.exImgFail(this)"></div>';
     return p ? '<div class="rig-big">' + rigSvg(p, { anim: true, sex: sex, label: label }) + '</div>' : '';
+  }
+  // Langkah cara gerak (bahasa Inggris) untuk item Hevy: dimuat sekali saat lembar gerakan dibuka, disimpan di memori.
+  let exHowto = null, exHowtoP = null;
+  function exHowtoLoad() {
+    if (exHowto) return Promise.resolve(exHowto);
+    if (!exHowtoP) exHowtoP = fetch(EX_HOWTO).then(function (r) { if (!r.ok) throw new Error('x'); return r.json(); })
+      .then(function (d) { exHowto = d || {}; return exHowto; }).catch(function () { exHowtoP = null; return null; });
+    return exHowtoP;
+  }
+  function exStepsHtml(list) {
+    return '<p class="label ex-cue-h">Cara melakukan</p><ol class="ex-cues">' + list.map(function (c) { return '<li>' + h(c) + '</li>'; }).join('') + '</ol>';
   }
   /** Gambar kecil yang bisa diketuk untuk membuka contoh gerakan besar (hanya di tempat yang bukan di dalam tombol lain). */
   function exThumbBtn(o, cls, x) {
@@ -7002,10 +7063,15 @@
       (x.q ? '<div><span class="label">Alat</span><b>' + h(String(x.q).replace(/^./, function (c) { return c.toUpperCase(); })) + '</b></div>' : '') + '</div>' +
       (fig ? '<div class="ex-mm-wrap">' + fig + '</div>' : '') +
       // Fase AI (T-2911/T-2942): tiga petunjuk gerakan untuk gerakan tanpa GIF; kata cari Indonesia kecil; otot dari pola bersumber.
-      (x.c && x.c.length ? '<p class="label ex-cue-h">Cara melakukan</p><ol class="ex-cues">' + x.c.map(function (c) { return '<li>' + h(c) + '</li>'; }).join('') + '</ol>' : '') +
+      (x.c && x.c.length ? exStepsHtml(x.c) : '<div id="gerak-steps"></div>') +
       (x.a ? '<p class="li-sub ex-words">Kata cari: ' + h(x.a) + '</p>' : '') +
       (x.m ? '<p class="li-sub ex-src">Otot menurut studi EMG / MRI per pola gerakan.</p>' : '') +
-      (/^x\d/.test(String(x.id)) ? '<p class="li-sub ex-credit">Gerakan tambahan tanpa GIF.</p>' : (exLib && exLib.credit ? '<p class="li-sub ex-credit">' + h(exLib.credit) + '</p>' : '')));
+      // Rilis 2a: video milik kita tanpa kredit (keputusan owner); GIF dataset tetap dengan kreditnya.
+      (/^x\d/.test(String(x.id)) ? '<p class="li-sub ex-credit">Gerakan tambahan tanpa GIF.</p>' : (!x.v && x.g && exLib && exLib.credit ? '<p class="li-sub ex-credit">' + h(exLib.credit) + '</p>' : '')));
+    if (x.v && !(x.c && x.c.length)) exHowtoLoad().then(function (d) {
+      const box = $('gerak-steps'), st = d && d[x.id];
+      if (box && st && st.length && $('sheet-gerak-title').textContent === exNm(o)) box.outerHTML = exStepsHtml(st);
+    });
     if (!figSync()) figEnsure();
     openSheet('sheet-gerak');
   };
@@ -12209,24 +12275,23 @@
     adductors: 'Adductors', abductors: 'Abductors', triceps: 'Triceps', biceps: 'Biceps', delts: 'Shoulders', forearms: 'Forearms', traps: 'Traps',
     'upper back': 'Upper Back', spine: 'Lower Back', 'serratus anterior': 'Serratus', 'levator scapulae': 'Neck', 'cardiovascular system': 'Cardio' };
   function exAliasHtml() {
-    return '<div id="gym-sum" class="mtiles"></div><div class="card-flat stack"><h4 class="li-title">Alat gym</h4><p class="li-sub">Nyalakan gerakan yang alatnya ada di gym. Program otomatis hanya memakai yang menyala.</p><div id="gym-cat" class="stack" style="gap:0"><span class="li-sub">Memuat…</span></div></div>' +
-      '<div class="card-flat stack"><h4 class="li-title">Gerakan manual di log</h4><p class="li-sub">Nama yang diketik sendiri (tanpa pustaka). Nama yang persis sama dengan gerakan pustaka langsung digabung; sisanya ditebak ototnya. Pastikan di sini: pilih gerakan pustaka yang sama, atau ototnya saja. Catatan lama tidak diubah.</p><div id="exal-list" class="stack" style="gap:0"><span class="li-sub">Memuat…</span></div></div>' +
-      '<div class="card-flat stack" id="xt-set"><span class="li-sub">Memuat…</span></div>';
+    return '<div class="card-flat stack al-card"><div class="set-head"><h4 class="li-title">Alat gym</h4><span class="set-meta" id="gym-meta"></span></div><div id="gym-cat" class="stack" style="gap:0"><span class="li-sub">Memuat…</span></div></div>' +
+      '<div class="card-flat stack al-card"><div class="set-head"><h4 class="li-title">Nama manual</h4><span class="set-meta" id="exal-meta"></span></div><div id="exal-list" class="stack" style="gap:0"><span class="li-sub">Memuat…</span></div></div>' +
+      '<div class="card-flat stack al-card" id="xt-set"><span class="li-sub">Memuat…</span></div>';
   }
   // Katalog alat gym (Fase U, T-1602). Nama gerakan dan otot dalam bahasa Inggris (keputusan owner).
+  // Tampilan ringkas (2026-12, permintaan pemilik): tanpa teks pengantar dan tanpa pill; pola lewat satu dropdown.
   const GYM_LVL_LBL = { 'pemula-banget': 'Pemula banget', pemula: 'Pemula', menengah: 'Menengah', lanjutan: 'Lanjutan' };
   const GYM_POLA_LBL = { lutut: 'Knee dominant', pinggul: 'Hip dominant', 'dorong-h': 'Horizontal push', 'dorong-v': 'Vertical push', 'tarik-h': 'Horizontal pull', 'tarik-v': 'Vertical pull', isolasi: 'Isolation', kardio: 'Cardio', keseimbangan: 'Balance' };
-  const gymSt = { data: null, edit: null, busy: false, q: '', pola: '' };
+  const gymSt = { data: null, edit: null, busy: false, q: '', pola: '', open: {} };
   function gymLoad() {
     adminCall('getGymCatalog').then(function (d) { gymSt.data = d; gymRender(); })
       .catch(function (e) { const el = $('gym-cat'); if (el) el.innerHTML = '<span class="li-sub">' + h(e.message || 'Gagal memuat.') + '</span>'; });
   }
   function gymSumRender() {
-    const el = $('gym-sum'), d = gymSt.data;
+    const el = $('gym-meta'), d = gymSt.data;
     if (!el || !d) return;
-    const on = d.items.filter(function (x) { return x.aktif; }).length;
-    const todo = exAl.data ? exAl.data.items.filter(function (x) { return x.src !== 'pustaka' && x.src !== 'alias'; }).length : null;
-    setHTML(el, mtileHtml('Gerakan aktif', String(on), 'dari ' + d.items.length) + (todo == null ? '' : mtileHtml('Nama manual', String(todo), todo ? 'perlu dipastikan' : 'semua dikenali', !!todo)));
+    el.textContent = d.items.filter(function (x) { return x.aktif; }).length + '/' + d.items.length + ' aktif';
   }
   function gymRender() {
     const el = $('gym-cat'), d = gymSt.data;
@@ -12234,11 +12299,11 @@
     gymSumRender();
     if (gymSt.edit) { el.innerHTML = gymFormHtml(gymSt.edit); paintIcons(); return; }
     const pol = d.patterns.filter(function (po) { return d.items.some(function (x) { return x.pola === po; }); });
-    el.innerHTML = '<div class="gym-tools"><input class="input" type="search" id="gym-q" placeholder="Cari gerakan" autocomplete="off" enterkeyhint="search" aria-label="Cari gerakan" value="' + h(gymSt.q || '') + '" oninput="window.gymFilter(this.value)">' +
-      '<button type="button" class="btn btn-outline" onclick="window.gymEdit(\'\')">' + icon('plus') + ' Tambah</button></div>' +
-      '<div class="chips" style="flex-wrap:wrap"><button type="button" class="chip' + (gymSt.pola ? '' : ' active') + '" aria-pressed="' + !gymSt.pola + '" onclick="window.gymPola(\'\')">Semua</button>' +
-      pol.map(function (po) { return '<button type="button" class="chip' + (gymSt.pola === po ? ' active' : '') + '" aria-pressed="' + (gymSt.pola === po) + '" onclick="window.gymPola(\'' + h(po) + '\')">' + h(GYM_POLA_LBL[po] || po) + '</button>'; }).join('') + '</div>' +
-      '<div id="gym-list" class="stack" style="gap:8px"></div>';
+    el.innerHTML = '<div class="gym-tools"><input class="input" type="search" id="gym-q" placeholder="Cari" autocomplete="off" enterkeyhint="search" aria-label="Cari gerakan" value="' + h(gymSt.q || '') + '" oninput="window.gymFilter(this.value)">' +
+      '<select class="select" id="gym-pola" aria-label="Pola gerakan" onchange="window.gymPola(this.value)"><option value="">Semua pola</option>' +
+      pol.map(function (po) { return '<option value="' + h(po) + '"' + (gymSt.pola === po ? ' selected' : '') + '>' + h(GYM_POLA_LBL[po] || po) + '</option>'; }).join('') + '</select>' +
+      '<button type="button" class="icon-btn gym-add" aria-label="Tambah gerakan" onclick="window.gymEdit(\'\')">' + icon('plus') + '</button></div>' +
+      '<div id="gym-list"></div>';
     gymListRender();
   }
   function gymListRender() {
@@ -12246,42 +12311,89 @@
     if (!el || !d) return;
     const q = String(gymSt.q || '').trim().toLowerCase(), searching = !!(q || gymSt.pola);
     const match = function (x) { return (!q || x.nama.toLowerCase().indexOf(q) !== -1) && (!gymSt.pola || x.pola === gymSt.pola); };
-    let firstOpen = true;
+    let first = true;
     const html = d.levels.map(function (lv) {
       const all = d.items.filter(function (x) { return x.level === lv; }), rows = all.filter(match);
       if (!rows.length) return '';
       const body = rows.map(function (x) {
-        const mus = x.utama.map(function (m) { return EX_TGT_LBL[m] || m; }).join(', ') + (x.pendukung.length ? ' + ' + x.pendukung.map(function (m) { return EX_TGT_LBL[m] || m; }).join(', ') : '');
-        return '<div class="gym-row"><button type="button" class="list-item interactive grow" style="min-height:52px;text-align:left" onclick="window.gymEdit(\'' + h(x.id) + '\')">' + exThumb({ exId: x.exId, n: x.nama }, 'prg-th', wkInfo(x.exId)) +
-          '<span class="grow" style="min-width:0"><b class="truncate" style="display:block">' + h(x.nama) + '</b><span class="li-sub truncate" style="display:block">' + h(GYM_POLA_LBL[x.pola] || x.pola) + ' · ' + h(mus) + '</span></span></button>' +
+        const mus = x.utama.map(function (m) { return EX_TGT_LBL[m] || m; }).join(', ');
+        return '<div class="gym-row' + (x.aktif ? '' : ' off') + '"><button type="button" class="gym-main" onclick="window.gymEdit(\'' + h(x.id) + '\')">' + exThumb({ exId: x.exId, n: x.nama }, 'prg-th', wkInfo(x.exId)) +
+          '<span class="grow" style="min-width:0"><b class="truncate" style="display:block">' + h(x.nama) + '</b>' + (mus ? '<span class="li-sub truncate" style="display:block">' + h(mus) + '</span>' : '') + '</span></button>' +
           '<label class="toggle"><input type="checkbox"' + (x.aktif ? ' checked' : '') + ' aria-label="Alat ' + h(x.nama) + ' ada di gym" onchange="window.gymActive(\'' + h(x.id) + '\',this.checked)"><span></span></label></div>';
       }).join('');
-      const open = searching || firstOpen; firstOpen = false;
-      return foldHtml(GYM_LVL_LBL[lv], all.filter(function (x) { return x.aktif; }).length + ' aktif', '<div class="stack" style="gap:2px">' + body + '</div>', open);
+      const open = searching || (gymSt.open[lv] != null ? gymSt.open[lv] : first); first = false;
+      return '<details class="gym-lv"' + (open ? ' open' : '') + ' ontoggle="window.gymLvTog(\'' + h(lv) + '\',this)"><summary><span class="grow">' + h(GYM_LVL_LBL[lv] || lv) + '</span><span class="gym-lv-n">' +
+        all.filter(function (x) { return x.aktif; }).length + '/' + all.length + '</span>' + icon('chevron-down') + '</summary>' + body + '</details>';
     }).join('');
-    setHTML(el, html || '<p class="li-sub">Tidak ada gerakan yang cocok.</p>');
+    setHTML(el, html || '<p class="li-sub" style="padding:12px 0">Tidak ada yang cocok.</p>');
     paintIcons();
   }
+  window.gymLvTog = function (lv, el) { if (!(gymSt.q || gymSt.pola)) gymSt.open[lv] = el.open; };
   window.gymFilter = function (v) { gymSt.q = v; gymListRender(); };
-  window.gymPola = function (po) { gymSt.pola = po; gymRender(); };
+  window.gymPola = function (po) { gymSt.pola = po; gymListRender(); };
   function gymFormHtml(x) {
     const d = gymSt.data;
     const sel = function (id, list, val, lbl) { return '<select class="select" id="' + id + '">' + list.map(function (v) { return '<option value="' + h(v) + '"' + (v === val ? ' selected' : '') + '>' + h(lbl ? (lbl[v] || v) : v) + '</option>'; }).join('') + '</select>'; };
-    const chips = function (name, list, on, lbl) { return '<div class="chips" style="flex-wrap:wrap">' + list.map(function (v) { return '<label class="chip"><input type="checkbox" name="' + name + '" value="' + h(v) + '"' + (on.indexOf(v) !== -1 ? ' checked' : '') + '> ' + h(lbl ? (lbl[v] || v) : v) + '</label>'; }).join('') + '</div>'; };
-    const tg = d.targets.filter(function (t) { return ['serratus anterior', 'levator scapulae'].indexOf(t) === -1; });
-    return '<form class="stack" style="gap:12px" onsubmit="window.gymSave(event)">' +
-      '<div class="field"><label class="label" for="gym-n">Nama (English)</label><input class="input" id="gym-n" maxlength="80" required value="' + h(x.nama || '') + '" placeholder="mis. Leg Curl (Machine)"></div>' +
-      '<div class="field"><label class="label" for="gym-lv">Level minimal</label>' + sel('gym-lv', d.levels, x.level || 'pemula-banget', GYM_LVL_LBL) + '</div>' +
-      '<div class="field"><label class="label" for="gym-po">Pola</label>' + sel('gym-po', d.patterns, x.pola || 'isolasi', GYM_POLA_LBL) + '</div>' +
-      '<div class="field"><label class="label" for="gym-je">Jenis</label>' + sel('gym-je', ['beban', 'badan', 'waktu', 'jarak'], x.jenis || 'beban', { beban: 'Beban (kg × rep)', badan: 'Berat badan', waktu: 'Waktu', jarak: 'Jarak' }) + '</div>' +
-      '<div class="field"><p class="label">Otot utama</p>' + chips('gym-ut', tg, x.utama || [], EX_TGT_LBL) + '</div>' +
-      '<div class="field"><p class="label">Otot pendukung</p>' + chips('gym-pe', tg, x.pendukung || [], EX_TGT_LBL) + '</div>' +
-      '<div class="row" style="gap:8px"><div class="field grow"><label class="label" for="gym-r1">Rep min</label><input class="input" id="gym-r1" type="text" inputmode="numeric" value="' + h(x.repMin === '' || x.repMin == null ? '' : x.repMin) + '"></div><div class="field grow"><label class="label" for="gym-r2">Rep maks</label><input class="input" id="gym-r2" type="text" inputmode="numeric" value="' + h(x.repMax === '' || x.repMax == null ? '' : x.repMax) + '"></div></div>' +
-      '<div class="field"><p class="label">Hindari bila klien punya</p>' + chips('gym-hi', d.tags, x.hindari || [], { lutut: 'Masalah lutut', 'punggung-bawah': 'Punggung bawah', bahu: 'Bahu', hamil: 'Hamil' }) + '</div>' +
-      '<div class="field"><label class="label" for="gym-ex">Kode pustaka (opsional, untuk gambar)</label><input class="input" id="gym-ex" maxlength="20" value="' + h(x.exId || '') + '"></div>' +
+    return '<form class="stack gym-form" style="gap:14px" onsubmit="window.gymSave(event)">' +
+      '<div class="field"><label class="label" for="gym-n">Nama</label><input class="input" id="gym-n" maxlength="80" required value="' + h(x.nama || '') + '" placeholder="Leg Curl (Machine)"></div>' +
+      '<div class="gym-2"><div class="field"><label class="label" for="gym-lv">Level</label>' + sel('gym-lv', d.levels, x.level || 'pemula-banget', GYM_LVL_LBL) + '</div>' +
+      '<div class="field"><label class="label" for="gym-po">Pola</label>' + sel('gym-po', d.patterns, x.pola || 'isolasi', GYM_POLA_LBL) + '</div></div>' +
+      '<div class="gym-3"><div class="field"><label class="label" for="gym-je">Jenis</label>' + sel('gym-je', ['beban', 'badan', 'waktu', 'jarak'], x.jenis || 'beban', { beban: 'kg × rep', badan: 'Badan', waktu: 'Waktu', jarak: 'Jarak' }) + '</div>' +
+      '<div class="field"><label class="label" for="gym-r1">Rep min</label><input class="input" id="gym-r1" type="text" inputmode="numeric" value="' + h(x.repMin === '' || x.repMin == null ? '' : x.repMin) + '"></div><div class="field"><label class="label" for="gym-r2">Rep maks</label><input class="input" id="gym-r2" type="text" inputmode="numeric" value="' + h(x.repMax === '' || x.repMax == null ? '' : x.repMax) + '"></div></div>' +
+      '<div class="gym-pick">' + gymPickRow('otot', 'Otot', gymOtotTxt(x)) + gymPickRow('hindari', 'Hindari', gymHindariTxt(x)) + '</div>' +
+      '<div class="field"><label class="label" for="gym-ex">Kode pustaka</label><input class="input" id="gym-ex" maxlength="20" value="' + h(x.exId || '') + '"></div>' +
       '<p class="li-sub" id="gym-err" role="alert"></p>' +
       '<div class="btn-row"><button type="button" class="btn btn-ghost btn-lg" onclick="window.gymEditClose()">Batal</button><button type="submit" class="btn btn-primary btn-lg">Simpan</button></div></form>';
   }
+  // Otot dan pantangan: satu baris di form → lembar. Ketuk otot = berganti Utama → Pendukung → kosong (tanpa centang, tanpa pill).
+  const GYM_HI_LBL = { lutut: 'Lutut', 'punggung-bawah': 'Punggung bawah', bahu: 'Bahu', hamil: 'Hamil' };
+  const gymTg = function () { return gymSt.data.targets.filter(function (t) { return ['serratus anterior', 'levator scapulae'].indexOf(t) === -1; }); };
+  const tgLbl = function (t) { return EX_TGT_LBL[t] || t; };
+  function gymOtotTxt(x) {
+    const u = (x.utama || []).map(tgLbl).join(', '), p = (x.pendukung || []).map(tgLbl).join(', ');
+    return (u || '—') + (p ? ' + ' + p : '');
+  }
+  function gymHindariTxt(x) { return (x.hindari || []).map(function (k) { return GYM_HI_LBL[k] || k; }).join(', ') || '—'; }
+  function gymPickRow(k, label, val) {
+    return '<button type="button" class="set-line gym-pick-row" id="gym-pk-' + k + '" onclick="window.gymPick(\'' + k + '\')"><span class="gym-pk-l">' + label + '</span><span class="gym-pk-v truncate">' + h(val) + '</span>' + icon('chevron-right') + '</button>';
+  }
+  function gymPickBody(k) {
+    const x = gymSt.edit;
+    if (k === 'otot') return gymTg().map(function (t) {
+      const st = (x.utama || []).indexOf(t) !== -1 ? 'Utama' : ((x.pendukung || []).indexOf(t) !== -1 ? 'Pendukung' : '');
+      return '<button type="button" class="exal-row gym-mus' + (st ? ' on' : '') + '" data-t="' + h(t) + '" onclick="window.gymMus(\'' + h(t) + '\')"><span class="grow">' + h(tgLbl(t)) + '</span><span class="gym-mus-st">' + st + '</span></button>';
+    }).join('');
+    return gymSt.data.tags.map(function (t) {
+      return '<div class="set-line"><label for="gym-hi-' + h(t) + '">' + h(GYM_HI_LBL[t] || t) + '</label><label class="toggle"><input type="checkbox" id="gym-hi-' + h(t) + '"' + ((x.hindari || []).indexOf(t) !== -1 ? ' checked' : '') + ' onchange="window.gymHi(\'' + h(t) + '\',this.checked)"><span></span></label></div>';
+    }).join('');
+  }
+  function gymPickSync() {
+    const x = gymSt.edit; if (!x) return;
+    const a = $('gym-pk-otot'), b = $('gym-pk-hindari');
+    if (a) a.querySelector('.gym-pk-v').textContent = gymOtotTxt(x);
+    if (b) b.querySelector('.gym-pk-v').textContent = gymHindariTxt(x);
+  }
+  window.gymPick = function (k) {
+    if (!gymSt.edit) return;
+    wlSheet(k === 'otot' ? 'Otot' : 'Hindari bila', '<div class="stack gym-pick-list" id="gym-pk-list" style="gap:0">' + gymPickBody(k) + '</div>',
+      '<button type="button" class="btn btn-primary btn-lg btn-block" onclick="window.closeModal()">Selesai</button>');
+    paintIcons();
+  };
+  window.gymMus = function (t) {
+    const x = gymSt.edit; if (!x) return;
+    const u = (x.utama || []).filter(function (v) { return v !== t; }), p = (x.pendukung || []).filter(function (v) { return v !== t; });
+    const was = (x.utama || []).indexOf(t) !== -1 ? 'u' : ((x.pendukung || []).indexOf(t) !== -1 ? 'p' : '');
+    if (was === '') u.push(t); else if (was === 'u') p.push(t);
+    x.utama = u; x.pendukung = p;
+    const row = document.querySelector('#gym-pk-list .gym-mus[data-t="' + CSS.escape(t) + '"]');
+    if (row) { const st = was === '' ? 'Utama' : (was === 'u' ? 'Pendukung' : ''); row.classList.toggle('on', !!st); row.querySelector('.gym-mus-st').textContent = st; }
+    gymPickSync();
+  };
+  window.gymHi = function (t, on) {
+    const x = gymSt.edit; if (!x) return;
+    x.hindari = (x.hindari || []).filter(function (v) { return v !== t; }).concat(on ? [t] : []);
+    gymPickSync();
+  };
   window.gymEdit = function (id) {
     if (!gymSt.data) return;
     gymSt.edit = id ? Object.assign({}, gymSt.data.items.find(function (x) { return x.id === id; })) : { id: '', aktif: true };
@@ -12291,9 +12403,8 @@
   window.gymSave = function (ev) {
     if (ev) ev.preventDefault();
     if (gymSt.busy || !gymSt.edit) return;
-    const picked = function (n) { return Array.prototype.map.call(document.querySelectorAll('#gym-cat input[name="' + n + '"]:checked'), function (i) { return i.value; }); };
     const it = Object.assign({}, gymSt.edit, { nama: $('gym-n').value, level: $('gym-lv').value, pola: $('gym-po').value, jenis: $('gym-je').value,
-      utama: picked('gym-ut'), pendukung: picked('gym-pe'), hindari: picked('gym-hi'), repMin: $('gym-r1').value.trim(), repMax: $('gym-r2').value.trim(), exId: $('gym-ex').value.trim() });
+      utama: (gymSt.edit.utama || []).slice(), pendukung: (gymSt.edit.pendukung || []).slice(), hindari: (gymSt.edit.hindari || []).slice(), repMin: $('gym-r1').value.trim(), repMax: $('gym-r2').value.trim(), exId: $('gym-ex').value.trim() });
     gymSt.busy = true;
     adminCall('saveGymExercise', it).then(function (d) { gymSt.data = d; gymSt.edit = null; gymSt.q = ''; gymSt.pola = ''; gymRender(); showToast('Tersimpan'); })
       .catch(function (e) { const er = $('gym-err'); if (er) er.textContent = waitErr(e); })
@@ -12312,33 +12423,53 @@
       .catch(function (e) { const el = $('exal-list'); if (el) el.innerHTML = '<span class="li-sub">' + h(e.message || 'Gagal memuat.') + '</span>'; });
   }
   function exAliasRender() {
-    const el = $('exal-list');
+    const el = $('exal-list'), meta = $('exal-meta');
     if (!el || !exAl.data) return;
     const d = exAl.data;
-    if (!d.items.length) { el.innerHTML = '<span class="li-sub">Belum ada gerakan manual di log.</span>'; return; }
+    if (!d.items.length) { if (meta) meta.textContent = ''; el.innerHTML = '<span class="li-sub">Belum ada.</span>'; return; }
     const todoN = d.items.filter(function (x) { return x.src !== 'pustaka' && x.src !== 'alias'; }).length;
-    const seg = '<div class="seg" style="display:grid;grid-template-columns:1fr 1fr"><button type="button" class="' + (exAl.all ? '' : 'active') + '" onclick="window.exAliasAll(false)">Perlu dipastikan (' + todoN + ')</button><button type="button" class="' + (exAl.all ? 'active' : '') + '" onclick="window.exAliasAll(true)">Semua (' + d.items.length + ')</button></div>';
-    const SRC = { pustaka: 'sama dengan pustaka', alias: 'sudah dipastikan', cocok: 'cocok otomatis', mirip: 'mirip', tebakan: 'tebakan', '': 'belum dikenali' };
-    // Fase AI (T-2962): yang cocok otomatis (yakin) bisa diterima sekaligus; yang mirip diterima satu per satu.
+    // Fase AI (T-2962): yang cocok otomatis (yakin) bisa diterima sekaligus; yang mirip diterima satu per satu (lewat lembar aksi).
     const sure = d.items.filter(function (x) { return x.src === 'cocok' && x.saran; });
-    const bulk = !exAl.all && sure.length ? '<button type="button" class="btn btn-primary btn-block" id="exal-bulk" onclick="window.exAliasBulk()">' + icon('check-check') + ' Terima semua yang yakin (' + sure.length + ')</button>' : '';
-    el.innerHTML = seg + bulk + (!exAl.all && !todoN ? '<p class="li-sub">Semua nama sudah dikenali. Tidak ada yang perlu dipastikan.</p>' : '') + d.items.map(function (it, i) {
+    if (meta) setHTML(meta, (!exAl.all && sure.length ? '<button type="button" class="cp-link" id="exal-bulk" onclick="window.exAliasBulk()">Terima yakin (' + sure.length + ')</button>' : '') +
+      '<button type="button" class="cp-link" onclick="window.exAliasAll(' + !exAl.all + ')">' + (exAl.all ? 'Perlu dicek (' + todoN + ')' : 'Semua (' + d.items.length + ')') + '</button>');
+    const rows = d.items.map(function (it, i) {
       if (!exAl.all && (it.src === 'pustaka' || it.src === 'alias')) return '';
-      const lib = it.exId ? exNm({ exId: it.exId, gerakan: it.exId }) : '';
-      const sug = !it.exId && it.saran ? exNm({ exId: it.saran, gerakan: it.saranNama || it.saran }) : '';
-      const now = lib ? '= ' + lib : (sug ? '≈ ' + sug : (it.target ? EX_TGT_LBL[it.target] || it.target : '—'));
-      const mus = (it.utama || []).map(function (t) { return EX_TGT_LBL[t] || t; }).join(', ') + ((it.pendukung || []).length ? ' · ' + it.pendukung.map(function (t) { return EX_TGT_LBL[t] || t; }).join(', ') : '');
-      const acc = (it.src === 'cocok' || it.src === 'mirip') && it.saran ? '<button type="button" class="btn btn-primary" onclick="window.exAliasSave(' + i + ',{exId:\'' + h(it.saran) + '\'})">' + icon('check') + ' Terima</button>' : '';
-      const opts = '<option value="">Otot…</option>' + d.targets.map(function (t) { return '<option value="' + h(t) + '"' + (t === it.target ? ' selected' : '') + '>' + h(EX_TGT_LBL[t] || t) + '</option>'; }).join('');
       const fixed = it.src === 'pustaka';
-      return '<div class="stack" style="gap:6px;padding:10px 0;border-top:1px solid var(--line)"><div class="row-between" style="gap:8px"><span style="min-width:0"><b class="truncate" style="display:block">' + h(it.nama) + '</b><span class="li-sub">' + it.sets + ' set · ' + it.klien + ' klien · ' + h(now) + ' <span class="pill soft">' + h(SRC[it.src] || '') + '</span></span>' + (mus ? '<span class="li-sub" style="display:block">Otot: ' + h(mus) + '</span>' : '') + '</span></div>' +
-        (fixed ? '' : '<div class="row" style="gap:6px;flex-wrap:wrap">' + acc + '<select class="select" style="flex:1;min-width:140px" aria-label="Otot ' + h(it.nama) + '" onchange="window.exAliasSave(' + i + ',{target:this.value})">' + opts + '</select>' +
-        (it.src === 'tebakan' && it.target ? '<button type="button" class="btn btn-primary" onclick="window.exAliasSave(' + i + ',{target:\'' + h(it.target) + '\'})">' + icon('check') + ' Terima tebakan</button>' : '') +
-        '<button type="button" class="btn btn-outline" onclick="window.exAliasPick(' + i + ')">' + icon('search') + ' Pustaka</button>' +
-        (it.src === 'alias' ? '<button type="button" class="icon-btn" aria-label="Hapus pilihan ' + h(it.nama) + '" onclick="window.exAliasSave(' + i + ',{hapus:true})">' + icon('rotate-ccw') + '</button>' : '') + '</div>') + '</div>';
+      const inner = '<span class="grow" style="min-width:0"><b class="truncate" style="display:block">' + h(it.nama) + '</b><span class="li-sub truncate exal-st" style="display:block">' + exAliasStatus(it) + '</span></span>' +
+        '<span class="exal-n">' + it.sets + ' set · ' + it.klien + ' klien</span>';
+      return fixed ? '<div class="exal-row fixed">' + inner + '</div>'
+        : '<button type="button" class="exal-row" onclick="window.exAliasOpen(' + i + ')">' + inner + icon('chevron-right') + '</button>';
     }).join('');
+    el.innerHTML = rows || '<p class="li-sub" style="padding:12px 0">Semua nama sudah dikenali.</p>';
     paintIcons();
   }
+  // Satu baris status: "= gerakan pustaka" (sama/dipastikan, ✓ bila dipastikan coach), "≈ saran?" (belum diterima), atau otot.
+  function exAliasStatus(it) {
+    const lib = it.exId ? exNm({ exId: it.exId, gerakan: it.exId }) : '';
+    const sug = !it.exId && it.saran ? exNm({ exId: it.saran, gerakan: it.saranNama || it.saran }) : '';
+    const mus = (it.utama || []).map(function (t) { return EX_TGT_LBL[t] || t; }).join(', ') || (it.target ? EX_TGT_LBL[it.target] || it.target : '');
+    const ok = it.src === 'alias' ? icon('check', 'class="exal-ok"') : '';
+    if (lib) return ok + h('= ' + lib + (mus ? ' · ' + mus : ''));
+    if (sug) return h('≈ ' + sug + '?' + (mus ? ' · ' + mus : ''));
+    if (it.src === 'alias') return ok + h(mus || '—');
+    if (it.src === 'tebakan' && mus) return h(mus + ' · tebakan');
+    return 'Belum dikenali';
+  }
+  window.exAliasOpen = function (i) {
+    const d = exAl.data, it = d && d.items[i];
+    if (!it) return;
+    const btn = function (ic, label, fn) { return '<button type="button" class="wl-menu-btn" onclick="window.closeModal();' + fn + '">' + icon(ic) + '<span>' + label + '</span></button>'; };
+    const sug = !it.exId && it.saran ? exNm({ exId: it.saran, gerakan: it.saranNama || it.saran }) : '';
+    const opts = '<option value="">—</option>' + d.targets.map(function (t) { return '<option value="' + h(t) + '"' + (t === it.target ? ' selected' : '') + '>' + h(EX_TGT_LBL[t] || t) + '</option>'; }).join('');
+    wlSheet(it.nama, '<p class="li-sub exal-st">' + it.sets + ' set · ' + it.klien + ' klien · ' + exAliasStatus(it) + '</p>' +
+      '<div class="stack" style="gap:6px">' +
+      (sug ? btn('check', 'Terima<small>' + h(sug) + '</small>', 'window.exAliasSave(' + i + ',{exId:\'' + h(it.saran) + '\'})') : '') +
+      (it.src === 'tebakan' && it.target ? btn('check', 'Terima otot<small>' + h(EX_TGT_LBL[it.target] || it.target) + '</small>', 'window.exAliasSave(' + i + ',{target:\'' + h(it.target) + '\'})') : '') +
+      btn('search', 'Pilih dari pustaka', 'window.exAliasPick(' + i + ')') +
+      (it.src === 'alias' ? btn('rotate-ccw', 'Hapus pilihan', 'window.exAliasSave(' + i + ',{hapus:true})') : '') + '</div>' +
+      '<div class="field"><label class="label" for="exal-tg">Otot saja</label><select class="select" id="exal-tg" onchange="if(this.value){window.closeModal();window.exAliasSave(' + i + ',{target:this.value})}">' + opts + '</select></div>');
+    paintIcons();
+  };
   window.exAliasAll = function (on) { exAl.all = !!on; exAliasRender(); };
   window.exAliasSave = function (i, v) {
     const it = exAl.data && exAl.data.items[i];
@@ -17024,12 +17155,11 @@
   window.xtSettingsLoad = function () {
     const el = $('xt-set'); if (!el) return;
     xtLoad().then(function (d) {
-      setHTML(el, '<h4 class="li-title">' + h(window.xtLabel()) + '</h4><p class="li-sub">' + d.templates.length + ' program siap pakai. Coach memakainya lewat Atur program di halaman klien.</p>' +
-        '<div class="field"><label class="label" for="xt-set-eq">Alat bawaan untuk pratinjau dan Jelajahi</label><select class="input" id="xt-set-eq" onchange="window.xtSettingsSave({equip:this.value})">' +
+      setHTML(el, '<div class="set-head"><h4 class="li-title">' + h(window.xtLabel()) + '</h4><span class="set-meta"><button type="button" class="cp-link" onclick="window.xtOpen(\'\')">Lihat ' + d.templates.length + icon('chevron-right') + '</button></span></div>' +
+        '<div class="set-line"><label for="xt-set-eq">Alat bawaan</label><select class="select" id="xt-set-eq" onchange="window.xtSettingsSave({equip:this.value})">' +
         d.profiles.map(function (p) { return '<option value="' + p + '"' + (p === d.equip ? ' selected' : '') + '>' + h(XT_EQ[p] || p) + '</option>'; }).join('') + '</select></div>' +
-        '<div class="row" style="gap:12px;align-items:center"><span class="grow"><b>Tampilkan di Jelajahi klien</b><span class="li-sub" style="display:block">Klien melihat template untuk levelnya dan bisa menyalinnya ke Rutinitas saya.</span></span>' +
-        '<label class="toggle"><input type="checkbox" id="xt-set-ex" aria-label="Tampilkan Template di Jelajahi klien"' + (d.explore ? ' checked' : '') + ' onchange="window.xtSettingsSave({explore:this.checked})"><span></span></label></div>' +
-        '<button type="button" class="btn btn-ghost btn-sm" onclick="window.xtOpen(\'\')">' + icon('layout-grid') + 'Lihat semua template</button>');
+        '<div class="set-line"><label for="xt-set-ex">Tampil di Jelajahi klien</label>' +
+        '<label class="toggle"><input type="checkbox" id="xt-set-ex" aria-label="Tampilkan Template di Jelajahi klien"' + (d.explore ? ' checked' : '') + ' onchange="window.xtSettingsSave({explore:this.checked})"><span></span></label></div>');
       paintIcons();
     }).catch(function (e) { setHTML(el, '<p class="li-sub">' + h(waitErr(e)) + '</p>'); });
   };
