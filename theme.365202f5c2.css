@@ -4060,6 +4060,11 @@ button.quote-card > .li-sub { margin: 0; }
 .kp-row:last-child { border-bottom: 0; }
 .kp-row-t { flex: 1; min-width: 0; }
 .kp-row-v { flex: none; font-variant-numeric: tabular-nums; }
+.kp-all { width: 100%; background: none; border: 0; border-top: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 52px; }
+.kp-all-n { color: var(--fg-muted); }
+.kp-all svg { width: 18px; height: 18px; color: var(--fg-muted); flex: none; }
+#kh-body .kh-year { margin: 16px 0 6px; }
+#kh-body .kh-year:first-child { margin-top: 4px; }
 .kp-row .btn { flex: none; min-height: 40px; }
 .kp-bad { color: var(--danger); }
 /* Panel: Perlu dicek di bawah kartu gelap, dan baris di panel tagihan. */
@@ -4077,3 +4082,103 @@ button.quote-card > .li-sub { margin: 0; }
 .fin-cek-img a { display: block; width: 100%; }
 .fin-cek-img img { display: block; width: 100%; max-height: 52vh; object-fit: contain; }
 @media (hover: hover) { .fin-cek-note:hover { background: color-mix(in srgb, var(--fg) 4%, transparent); } }
+
+/* Fase AL Wave 3: lonceng coach (#nb-body) + daftar Kirim pengingat (#sheet-nbr). Baris berkelompok seperti Pengaturan. */
+.nb-head { margin: 16px 4px 6px; font-size: var(--fs-2xs); font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-muted); }
+.nb-body > .nb-head:first-child, .nb-body > .skel:first-child { margin-top: 2px; }
+.nb-group { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.nb-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.nb-group > .nb-row:first-child { border-top: 0; }
+div.nb-row { cursor: default; }
+.nb-row > svg { flex-shrink: 0; width: 18px; height: 18px; color: var(--fg-muted); }
+.nb-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.nb-txt .li-title { font-weight: 500; font-size: var(--fs-lg); }
+.nb-txt .li-sub { font-size: var(--fs-md); color: var(--fg-muted); overflow-wrap: anywhere; }
+.nb-row.fresh .nb-txt .li-title { font-weight: 700; }
+.nb-ic { flex-shrink: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--ink); color: var(--on-ink); }
+.nb-ic svg { width: 17px; height: 17px; }
+.nb-ic.ok { background: var(--surface-2); color: var(--fg); border: 1px solid var(--border); }
+.nb-time { flex-shrink: 0; align-self: flex-start; margin-top: 3px; font-size: var(--fs-sm); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.nb-dot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--fg); }
+.nb-err { padding: 12px 4px; }
+.nbr-meta { display: flex; align-items: baseline; gap: 8px; margin: 2px 4px 12px; }
+.nbr-meta b { font-size: var(--fs-2xl, 1.5rem); font-weight: 800; }
+.nbr-row .btn { flex-shrink: 0; min-height: 40px; }
+.nbr-row.sent .nb-txt .li-title { color: var(--fg-muted); }
+.nbr-undo { color: var(--fg-muted); }
+.nbr-note { margin: 10px 4px 0; }
+@media (hover: hover) { button.nb-row:hover { background: color-mix(in srgb, var(--fg) 4%, transparent); } }
+@media (pointer: coarse) { .nbr-row .btn { min-height: 44px; } }
+/* Keuangan Gelombang 4: lembar invoice / kuitansi (#sheet-fd). Pratinjau = gambar halaman A4 yang digambar di perangkat. */
+#fd-body { display: grid; gap: 14px; align-content: start; }
+.fd-seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+.fd-seg button.active { background: var(--surface); box-shadow: var(--shadow-1); }
+.fd-page { display: block; width: 100%; max-width: 560px; margin: 0 auto; aspect-ratio: 1240 / 1754; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); background: #fff; }
+.fd-skel { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+#fd-foot .btn { flex: 1; }
+.fd-row { margin-top: 2px; }
+.fd-locked { border-color: color-mix(in srgb, var(--fg) 20%, transparent); color: var(--fg-muted); }
+.fd-locked .todo-act { display: inline-flex; align-items: center; gap: 4px; }
+.fd-locked .todo-act svg { width: 14px; height: 14px; }
+.kp-row .fd-ic { flex: none; width: 44px; height: 44px; margin: 0 -6px; }
+.kp-row:has(.fd-ic) { gap: 8px; }
+/* Keuangan Gelombang 5: Analisis + uang perpanjangan (part 38). Satu kalimat per kartu; merah hanya untuk minus. */
+.fan { display: flex; flex-direction: column; gap: 12px; }
+.fan-card { background: var(--surface); padding: 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fan-k { font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-muted); }
+.fan-big { font-size: clamp(1.75rem, 7vw, 2.25rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; white-space: nowrap; }
+.fan-card.is-neg .fan-big { color: var(--danger); }
+.fan-say { font-size: var(--fs-sm); font-weight: 600; color: var(--fg); }
+.fan-sub { margin-top: 10px; font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-muted); }
+.fan-card > .list { margin: 6px -16px -16px; border-radius: 0 0 var(--r-md) var(--r-md); border-left: 0; border-right: 0; border-bottom: 0; }
+.fan-card > .fan-sub + .list { margin: 4px 0 0; border-radius: var(--r-md); border: 1px solid var(--border); }
+.fan-card > .fan-sub ~ .list:last-child { margin-bottom: 0; }
+.fan-row { min-height: 56px; }
+.fan-row .li-trail { display: flex; align-items: center; gap: 4px; }
+.fan-wa { width: 44px; height: 44px; margin-right: -8px; }
+.fan-bars { height: 6.5rem; gap: 4px; padding-top: 10px; }
+.fan-bars .bar { max-width: 18px; }
+.fan-bars .bar.fan-neg { background: var(--danger); border-radius: 2px 2px 6px 6px; }
+.fan-kv { margin-top: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fan-kv .v { font-size: var(--fs-sm); }
+.fan-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.fan-month { margin-top: 12px; }
+.fin-hero-kv.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 768px) {
+  .fin-hero:has(.fin-hero-kv.four) { grid-template-areas: "top top" "val btns" "kv kv"; }
+  .fin-hero-kv.four { grid-template-columns: repeat(4, max-content); }
+  .fan-grid { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+}
+@media (max-width: 420px) { .fan-kv { grid-template-columns: minmax(0, 1fr); } .fan-kv > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .fan-kv .v { margin-top: 0; } }
+/* PC: bagian Keuangan = satu bar tab di atas isi, bukan sidebar kedua (Zan 2026-12-15). HP tetap daftar. */
+.fin-tabs { display: none; }
+.fin-home { display: contents; }
+.fin-hero-when { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.fin-hero-mon { display: none; }
+/* PC (Zan 2026-12-15): tab langsung di bawah kartu gelap, selebar halaman; isi dua kolom saat lebar cukup. */
+@media (min-width: 768px) {
+  .fin-mac .fin-layout { grid-template-columns: minmax(0, 1fr); }
+  .fin-mac .fin-side, .fin-mac #fin-pane-title { display: none; }
+  .fin-mac .fin-pane { container: finpane / inline-size; gap: 16px; }
+  .fin-mac .fin-pane-head { gap: 16px; }
+  .fin-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: 1 1 auto; min-width: 0; }
+  .fin-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; white-space: nowrap; }
+  .fin-tabs button.active { background: var(--on-ink); color: var(--ink); }
+  .fin-tabs button svg { width: 14px; height: 14px; flex: none; }
+  .fin-tabs button.fin-locked { opacity: 0.6; }
+  .fin-mac .fin-month { display: none; }
+  .fin-hero-mon { display: inline-grid; color: var(--on-ink); margin: -10px 0; }
+  .fin-hero-mon:first-child { margin-left: -12px; }
+}
+}
+@container finpane (min-width: 900px) {
+  .fin-home { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px 20px; align-items: start; }
+  .fin-home > .fin-home-main { grid-column: 1; grid-row: 1 / span 6; }
+  .fin-home > :not(.fin-home-main) { grid-column: 2; }
+  .fin-home > * { margin-top: 0; }
+  .fin-home > .fin-sec > .group-label { margin-top: 0; }
+  .fan { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); grid-template-areas: "renew grid" "clients grid"; gap: 16px 20px; align-items: start; }
+  .fan > .fan-renew { grid-area: renew; }
+  .fan > .fan-grid { grid-area: grid; grid-template-columns: minmax(0, 1fr); }
+  .fan > :not(.fan-renew):not(.fan-grid) { grid-area: clients; }
+}
