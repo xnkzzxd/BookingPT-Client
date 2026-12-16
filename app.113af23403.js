@@ -923,7 +923,16 @@
     check(); window.addEventListener('resize', check);
   })();
   // App Android / iOS XNK: back sistem (tombol / geser samping) menggantikan panah kembali di layar.
-  document.documentElement.classList.toggle('app-shell', /XNKAndroid|XNKiOS/.test(navigator.userAgent));
+  // Fase AL Wave 4: di Trusted Web Activity user agent-nya Chrome biasa; tanda satu-satunya adalah referrer
+  // android-app:// di halaman pertama, jadi diingat untuk sesi ini.
+  (function () {
+    var twa = false;
+    try {
+      if (/^android-app:\/\//.test(document.referrer || '')) sessionStorage.setItem('xnk_twa', '1');
+      twa = sessionStorage.getItem('xnk_twa') === '1';
+    } catch (e) {}
+    document.documentElement.classList.toggle('app-shell', twa || /XNKAndroid|XNKiOS/.test(navigator.userAgent));
+  })();
   (function hostBridge() {
     if (window.top === window && !hostLocal()) return;
     window.addEventListener('message', function (e) {
@@ -1372,7 +1381,7 @@
     ['keuangan', 'wallet', 'Keuangan', 1, 'tagihan pembayaran pengeluaran kategori bagi hasil'],
     ['latihan', 'dumbbell', 'Latihan & Alat', 1, 'alat gerakan katalog alias template'],
     ['pengingat', 'bell', 'Pengingat Klien', 2, 'whatsapp wa pesan jam trigger'],
-    ['notifikasi', 'send', 'Notifikasi', 2, 'telegram email chat push']
+    ['notifikasi', 'send', 'Notifikasi', 2, 'email push']
   ];
   const SET_DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
   const SET_NUM = {
@@ -1397,7 +1406,7 @@
     { id: 'ulang-tahun', title: 'Ulang tahun', sub: 'Tiap hari: tombol WhatsApp ucapan untuk klien yang berulang tahun' },
     { id: 'kembali-latihan', title: 'Kembali latihan', sub: 'Tiap hari (bawaan 07:00): tombol WhatsApp selamat datang kembali untuk klien yang cutinya selesai kemarin' },
     { id: 'tagihan', title: 'Tagihan', sub: 'Tiap hari: klien yang belum lunas lebih dari 3 hari, dengan tombol WhatsApp. Butuh Keuangan aktif.' },
-    { id: 'ringkasan-owner', title: 'Ringkasan bulanan (untukmu)', sub: 'Tanggal 1: satu pesan Telegram berisi sesi, klien baru, pendapatan, dan hasil target bulan lalu' }
+    { id: 'ringkasan-owner', title: 'Ringkasan bulanan (untukmu)', sub: 'Tanggal 1: satu ringkasan berisi sesi, klien baru, pendapatan, dan hasil target bulan lalu' }
   ];
   const setState = { data: null, open: null, snap: {}, dirty: false, built: false, pushed: false, forcePop: false, status: null, log: null, onlyFailed: false, saving: false };
   const isPhone = function () { return !(window.matchMedia && window.matchMedia('(min-width: 768px)').matches); };
@@ -1457,27 +1466,18 @@
         '<div class="card-flat stack"><div class="row-between"><div><p class="li-title">Poster coach</p><p class="li-sub">Coach membuat poster promosi 9:16 dan 4:5: paket, slot kosong, profil, testimoni, hasil coaching, kisah klien.</p></div>' +
         '<label class="toggle"><input type="checkbox" id="set-poster" onchange="window.setPoster(this)" aria-label="Poster coach"' + (setState.data.posterEnabled !== false ? ' checked' : '') + '><span></span></label></div>' +
         '<p class="hint">Langsung tersimpan. Gambar dibuat di perangkat dan tidak diunggah. Kisah klien hanya untuk klien yang memberi izin.</p></div>' +
-        '<div class="card-flat stack"><div class="row-between"><div><p class="li-title">Siapkan data di latar</p><p class="li-sub">Server menyiapkan data panel dan halaman klien tiap 15 menit (05:00–22:00), jadi saat dibuka langsung cepat.</p></div>' +
-        '<label class="toggle"><input type="checkbox" id="set-warm" onchange="window.setWarm(this)" aria-label="Siapkan data di latar"' + (setState.data.warmEnabled ? ' checked' : '') + '><span></span></label></div>' +
-        '<p class="hint">Langsung tersimpan. Memakai kuota pemicu Google (±30 menit per hari).</p></div>' +
         '<div class="card-flat stack"><div class="row-between"><div><p class="li-title">Gizi &amp; catat makan</p><p class="li-sub">Segmen Makan di portal klien: target kalori, menu harian, dan catatan makan. Pengingat makan ikut memuat target kalori.</p></div>' +
         '<label class="toggle"><input type="checkbox" id="set-nutrition" onchange="window.setNutrition(this)" aria-label="Gizi dan catat makan"' + (setState.data.nutritionEnabled !== false ? ' checked' : '') + '><span></span></label></div>' +
         '<p class="hint">Langsung tersimpan. Dimatikan = segmen Makan hilang untuk semua klien; data tetap tersimpan. Per klien bisa dimatikan di tab Gizi.</p></div>';
     },
     notifikasi: function () {
       const d = setState.data;
-      return (window.pushWrapHtml ? window.pushWrapHtml() : '') + '<div class="card-flat stack">' + setToggleCard('tgEnabled', 'Notifikasi Telegram', 'Kirim update booking & laporan ke Telegram', d.telegramEnabled) + '</div>' +
-        '<div class="form-grid">' +
-        setField('Token Bot Telegram', '<input class="input" type="password" id="set-tgToken" data-k="tgToken" autocomplete="off" placeholder="' + h(d.telegramBotTokenMask || 'Belum diisi') + '">' +
-          (d.telegramBotTokenMask ? '<button type="button" class="link-btn" style="align-self:flex-start" onclick="window.settingsClearToken()">Hapus token tersimpan</button>' : ''),
-          'tgToken', d.telegramBotTokenMask ? 'Kosongkan = tetap pakai token yang tersimpan.' : '') +
-        setField('Chat ID Telegram', '<input class="input" type="text" id="set-tgChat" data-k="tgChat" autocomplete="off" inputmode="numeric" placeholder="111111, 222222" value="' + h(d.telegramChatIds) + '">', 'tgChat', 'Pisahkan dengan koma kalau lebih dari satu.') +
-        '<button type="button" class="btn btn-outline btn-block" id="btn-telegram-test" onclick="window.sendTelegramTest()">' + icon('send') + ' Kirim pesan tes</button>' +
+      return (window.pushWrapHtml ? window.pushWrapHtml() : '') + '<div class="form-grid">' +
         setField('Email Notifikasi', '<input class="input" type="email" multiple id="set-email" data-k="email" autocomplete="off" placeholder="Kosongkan = email pemilik akun" value="' + h(d.notifEmail) + '">', 'email', 'Boleh lebih dari satu (maks 5), pisahkan dengan koma.') +
         setField('Kirim notifikasi ke email', '<select class="select" id="set-emailRmd" data-k="emailRmd">' +
-          [['off', 'Mati'], ['auto', 'Otomatis (bila Telegram belum diatur)'], ['on', 'Selalu']].map(function (o) {
-            return '<option value="' + o[0] + '"' + ((d.notifEmailReminders || 'off') === o[0] ? ' selected' : '') + '>' + h(o[1]) + '</option>';
-          }).join('') + '</select>', 'emailRmd', 'Sama seperti Telegram: ringkasan pengingat dengan tombol WhatsApp per klien, plus pemberitahuan booking, perpanjang, cuti, rekor, dan lainnya.') +
+          [['off', 'Mati'], ['on', 'Nyala']].map(function (o) {
+            return '<option value="' + o[0] + '"' + (((d.notifEmailReminders || 'off') === 'off' ? 'off' : 'on') === o[0] ? ' selected' : '') + '>' + h(o[1]) + '</option>';
+          }).join('') + '</select>', 'emailRmd', 'Ringkasan pengingat dengan tombol WhatsApp per klien.') +
         '</div>' + coachEmailsHtml();
     },
     jam: function () {
@@ -1511,8 +1511,7 @@
     paket: function () { return '<div class="stack" id="pkg-root">' + pkgHtml() + '</div>'; },
     pengingat: function () {
       const r = setState.data.reminder || { enabled: false, tplSleep: '', jobs: {} };
-      let html = '<div class="card-flat stack">' + setToggleCard('rmdEnabled', 'Pengingat otomatis', 'Digest ke Telegram Coach: booking, PR, makan, dan tidur', r.enabled) +
-        '<p class="hint">Butuh Telegram aktif dan trigger terpasang. Mati = perilaku lama.</p>' +
+      let html = '<div class="card-flat stack">' + setToggleCard('rmdEnabled', 'Pengingat otomatis', 'Ringkasan ke coach: booking, PR, makan, dan tidur', r.enabled) +
         '<div class="stack" id="rmd-status">' + rmdStatusHtml() + '</div></div>';
       html += '<div class="group-label"><span>Pesan ke klien</span></div><div class="set-group set-jobs">';
       SET_RMD_JOBS.forEach(function (j) {
@@ -1522,13 +1521,12 @@
           '<details class="rmd-acc" id="rmd-acc-' + j.id + '"' + (rmdOpen[j.id] ? ' open' : '') + ' ontoggle="window.rmdAccT(\'' + j.id + '\',this.open)"><summary>' + icon('chevron-down') + '<span>Atur</span><span class="rmd-acc-hint">' + h(job.hour === '' ? '' : String(job.hour).padStart(2, '0') + ':00') + '</span></summary><div class="rmd-acc-body">' +
           setField('Jam kirim (WIB, 0–23)', '<div class="input-affix"><input class="input" type="number" inputmode="numeric" min="0" max="23" id="set-job-' + j.id + '-hour" data-k="job-' + j.id + '-hour" value="' + h(job.hour === job.defaultHour ? '' : job.hour) + '" placeholder="Bawaan ' + h(job.defaultHour) + ':00">' +
             '<button type="button" class="link-btn reset-link" onclick="window.settingsReset(\'job-' + j.id + '-hour\')">Bawaan</button></div>', 'job-' + j.id + '-hour', '') +
-          '<button type="button" class="btn btn-outline btn-block" onclick="window.sendReminderTest(\'' + j.id + '\', this)">' + icon('send') + ' Kirim tes ' + h(j.title) + '</button>' +
           rmdTemplateHtml(j, job) + '</div></details></div>';
       });
       html += '</div>';
       html += '<div class="card-flat stack">' +
-        setField('Kalimat tidur (reminder malam)', '<textarea class="textarea" id="set-tplSleep" data-k="tplSleep" rows="2" maxlength="300" placeholder="Kosongkan = tidak ditambahkan">' + h(r.tplSleep) + '</textarea>', 'tplSleep', 'Ditambahkan ke email & Telegram jadwal besok pada run malam saja. Simpan dulu sebelum kirim tes.') +
-        '<button type="button" class="btn btn-outline btn-block" onclick="window.sendReminderTest(\'tidur\', this)">' + icon('send') + ' Kirim tes kalimat tidur</button></div>';
+        setField('Kalimat tidur (reminder malam)', '<textarea class="textarea" id="set-tplSleep" data-k="tplSleep" rows="2" maxlength="300" placeholder="Kosongkan = tidak ditambahkan">' + h(r.tplSleep) + '</textarea>', 'tplSleep', 'Ditambahkan ke ringkasan jadwal besok (malam).') +
+        '</div>';
       html += '<div class="group-label"><span>Riwayat</span></div><div class="card-flat stack">' +
         '<div class="row-between"><div><p class="li-title">Hanya yang gagal</p><p class="li-sub">Saring riwayat pengingat</p></div>' +
         '<label class="toggle"><input type="checkbox" id="rmd-log-failed" onchange="window.settingsLoadLog()"' + (setState.onlyFailed ? ' checked' : '') + ' aria-label="Hanya yang gagal"><span></span></label></div>' +
@@ -1601,7 +1599,6 @@
     let html = '<div class="row-between"><span class="li-sub"><span class="status-dot ' + (s.triggerInstalled ? 'ok' : 'warn') + '"></span> ' +
       h(s.triggerInstalled ? 'Trigger terpasang' + last : 'Trigger belum terpasang') + '</span>' +
       '<button type="button" class="btn btn-outline btn-sm" onclick="window.settingsInstallTrigger(this)">' + (s.triggerInstalled ? 'Pasang ulang' : 'Pasang') + '</button></div>';
-    if (!s.telegramReady) html += '<span class="li-sub"><span class="status-dot warn"></span> Telegram belum siap (token, Chat ID, atau saklar).</span>';
     return html;
   }
   function rmdLogHtml() {
@@ -1621,7 +1618,7 @@
       case 'tampilan': return ({ system: 'Otomatis', light: 'Terang', dark: 'Gelap' })[currentTheme()] || '';
       case 'paket': return pkgState.data ? pkgState.data.packages.filter(function (p) { return p.aktif; }).length + ' paket aktif' : '';
       case 'pengingat': return d.reminder && d.reminder.enabled ? 'Aktif' : 'Mati';
-      case 'notifikasi': return d.telegramEnabled ? (d.telegramBotTokenMask ? 'Telegram' : 'Token kosong') : 'Mati';
+      case 'notifikasi': return (d.notifEmailReminders || 'off') === 'off' ? 'Push' : 'Push + email';
       case 'jam': return 'Buka ' + Object.keys(d.businessHours || {}).length + ' hari';
       case 'keamanan': return 'Sesi ' + d.adminSessionDays + ' hari';
       case 'keuangan': return d.finance && d.finance.enabled ? 'Aktif' : 'Mati';
@@ -2144,9 +2141,6 @@
     const has = function (k) { return changed.indexOf(k) !== -1; };
     const p = {};
     if (id === 'notifikasi') {
-      if (has('tgEnabled')) p.telegramEnabled = vals.tgEnabled;
-      if (has('tgToken') && vals.tgToken.trim()) p.telegramBotToken = vals.tgToken.trim();
-      if (has('tgChat')) p.telegramChatIds = vals.tgChat;
       if (has('email')) p.notifEmail = vals.email;
       if (has('emailRmd')) p.notifEmailReminders = vals.emailRmd;
     } else if (id === 'jam') {
@@ -2190,31 +2184,6 @@
       window.showToast(waitErr(err, 'Gagal: '));
     });
   };
-  window.settingsClearToken = function () {
-    window.showConfirmModal('Token bot Telegram yang tersimpan akan dihapus. Notifikasi Telegram berhenti sampai token baru diisi.', function () {
-      adminCall('updateAppSettings', { telegramBotToken: '' }).then(function (s) {
-        setState.data = s; renderSettingsSection('notifikasi'); window.showToast('Token dihapus.');
-      }).catch(function (err) { window.showToast(waitErr(err, 'Gagal: ')); });
-    }, { title: 'Hapus token?', confirmText: 'Hapus', variant: 'danger' });
-  };
-
-  window.sendReminderTest = function (jenis, btn) {
-    const done = busy(btn, 'Mengirim…');
-    adminCall('sendReminderTest', jenis).then(function (res) {
-      done();
-      window.showToast(res.pesan);
-    }).catch(function (err) { done(); window.showToast(waitErr(err, 'Gagal: ')); });
-  };
-
-  window.sendTelegramTest = function () {
-    const btn = $('btn-telegram-test');
-    const done = busy(btn, 'Mengirim…');
-    adminCall('sendTelegramTest', $('set-tgToken').value, $('set-tgChat').value).then(function (res) {
-      done();
-      window.showToast(res.sent + ' dari ' + res.total + ' Chat ID berhasil menerima pesan tes.');
-    }).catch(function (err) { done(); window.showToast(waitErr(err, 'Gagal: ')); });
-  };
-
 
   // ── Pengaturan ala macOS (2026-12-13, pilihan pemilik): sedikit teks, baris berkelompok, cari ─────────
   // Teks bantuan (li-sub di baris saklar, p.hint, keterangan kartu) disembunyikan di balik tombol (i) di judulnya.
@@ -2321,7 +2290,7 @@
     }
   }
 
-  // Saklar di bagian bersimpan (Telegram, pengingat, jenis pengingat) langsung tersimpan; isian ketik tetap pakai Simpan.
+  // Saklar di bagian bersimpan (pengingat, jenis pengingat) langsung tersimpan; isian ketik tetap pakai Simpan.
   function setInstant(el) {
     const id = setState.open, key = el.getAttribute('data-k'), v = !!el.checked;
     const vals = {}; vals[key] = v;
@@ -2883,7 +2852,7 @@
       return true;
     } catch (e) { return false; }
   }
-  function clearAdminCache() { _lsSet('xnk_admin_me', null); window.adminMe = null; _lsSet('xnk_admin_plan', null); window.adminPlan = null; window.offlineClear(); window.aqForget(); window.clientInsight = {}; _lsSet(ADMIN_CACHE_KEY, null); _lsSet('xnk_settings_cache', null); if (window.clearClientCache) window.clearClientCache(); if (window.clearFinCache) window.clearFinCache(); if (window.clearCareCache) window.clearCareCache(); if (window.clearNutCache) window.clearNutCache(); if (window.wlForget) window.wlForget('admin'); if (window.obForget) window.obForget('admin'); }
+  function clearAdminCache() { _lsSet('xnk_admin_me', null); window.adminMe = null; _lsSet('xnk_admin_plan', null); window.adminPlan = null; window.offlineClear(); window.aqForget(); window.clientInsight = {}; _lsSet(ADMIN_CACHE_KEY, null); _lsSet('xnk_settings_cache', null); if (window.clearClientCache) window.clearClientCache(); if (window.clearFinCache) window.clearFinCache(); if (window.clearCareCache) window.clearCareCache(); if (window.clearNutCache) window.clearNutCache(); if (window.wlForget) window.wlForget('admin'); if (window.obForget) window.obForget('admin'); if (window.liveStop) window.liveStop(); }
 
   // Bagian utama dimuat dulu; riwayat transaksi, PR, perpanjangan, pengaturan
   // dan omzet menyusul setelah layar tampil.
@@ -2967,6 +2936,7 @@
       if (b && 'dataRequests' in b && !window.wqStale(snap)) window.dataReqs = b.dataRequests;   // T-3187 (tidak disimpan di salinan admin)
       if (b && 'bell' in b && window.nbSetInfo) window.nbSetInfo(b.bell);   // Fase AL Wave 3: angka lonceng
       if (b) window.lockOn = b.lockOn === true;   // Fase AH: saklar utama (tanpa field = Library lama = mati)
+      if (b && window.liveSet) window.liveSet(b.live || null, 'admin');   // T-3184: sinyal langsung (hanya di mesin Supabase)
       ui.dataReady = true;
       window.hideGlobalLoader();
       if (r[0] && r[1]) saveAdminCache();   // dilewati bila basi (r dikosongkan di atas)
@@ -3263,8 +3233,23 @@
     window.myFeedback = { enabled: b.feedbackEnabled !== false, pending: b.pendingRating || null, pkgEval: !!(b.packageEval && b.packageEval.eligible), stars: 0, scheduleId: '' };
     if (b.profile) window.myHold = b.hold || null;   // Fase AD1
     if (b.profile) window.myDataReq = b.dataReq || null;   // T-3187
+    if (b.profile && window.liveSet) window.liveSet(b.live || null, 'portal');   // T-3184: sinyal langsung (hanya di mesin Supabase)
     if (b.coachStatus && b.coachStatus.status) { window.myCoachStatus = b.coachStatus; if (portalMoreRaw) portalMoreRaw.coachStatus = b.coachStatus; renderCoachStatusChip(); }
   }
+  // T-3184: ada perubahan dari perangkat lain (sinyal langsung, part 40): segarkan seperti saat kembali ke aplikasi, plus profil
+  // (paket, sisa sesi), coach dan harga; getPortalMore hanya bila versinya berubah.
+  window.portalLiveRefresh = function () {
+    if (!window.isPublicView || !window.publicLoggedMember || !_lsGet(MEMBER_TOKEN_KEY)) return Promise.resolve();
+    return window.refreshPortalSchedules().then(function (b) {
+      if (!b || b.authLost) return;
+      if (Array.isArray(b.coaches)) window.coaches = b.coaches;
+      if (Array.isArray(b.priceList)) window.priceListData = b.priceList;
+      if (b.businessHours) Object.assign(DAY_HOURS, b.businessHours);
+      if (b.profile) window.setPublicMember(b.profile);
+      window.updateUI(); savePortalCache();
+      if (!moreUpToDate(b)) return window.refreshPortalMore(true);
+    });
+  };
   window.refreshPortalSchedules = function () {
     const snap = window.wqSnap();
     return publicCall('getPortalBootstrap', _lsGet(MEMBER_TOKEN_KEY)).then(function (b) { b = b || {}; applyPortalBootstrap(b, snap); savePortalCache(); return b; });
@@ -5178,7 +5163,7 @@
       REMIND_TYPES.map(function (t) {
         return '<div class="list-item" style="min-height:60px"><div class="grow" style="min-width:0"><p class="li-title">' + h(t[1]) + '</p><p class="li-sub">' + h(t[2]) + '</p></div>' +
           '<label class="toggle"><input type="checkbox" data-remind="' + t[0] + '" aria-label="' + h(t[1]) + '"' + (off.indexOf(t[0]) === -1 ? ' checked' : '') + ' onchange="window.toggleReminderPref(\'' + h(m.id) + '\', this)"><span></span></label></div>';
-      }).join('') + '</div><p class="hint" style="margin-top:6px">Dimatikan = klien ini tidak muncul di pesan Telegram jenis itu.</p></div>';
+      }).join('') + '</div><p class="hint" style="margin-top:6px">Dimatikan = klien ini tidak ikut pengingat jenis itu.</p></div>';
   }
   window.toggleReminderPref = function (memberId, input) {
     const m = window.members.find(function (x) { return String(x.id) === String(memberId); });
@@ -9110,6 +9095,7 @@
 
   window.onMemberAuthLost = function (err) {
     window.clearPortalCache();
+    if (window.liveStop) window.liveStop();   // T-3184
     _lsSet(MEMBER_TOKEN_KEY, null);
     window.publicLoggedMember = null;
     renderTopbarActions();
@@ -9120,6 +9106,7 @@
   window.logoutPublic = function () {
     if (window.pushForget) window.pushForget();   // Fase X: lepas perangkat dari akun ini
     window.clearPortalCache();
+    if (window.liveStop) window.liveStop();   // T-3184
     window.publicLoggedMember = null;
     _lsSet(MEMBER_TOKEN_KEY, null);
     try { localStorage.removeItem('xnk_remembered_phone'); } catch (e) {}
@@ -9788,7 +9775,7 @@
   window.pgClosePhotoView = function () { if (pg.fromTab) { pg.fromTab = false; window.closeModal(); return; } window.pgOpenPhotos(pg.mode, pg.memberId); };
   window.pgDeletePhoto = function () {
     const id = pg.viewId;
-    window.showConfirmModal('Foto ini dihapus permanen dari Drive.', function () {
+    window.showConfirmModal('Foto ini dihapus permanen.', function () {
       // Antrean simpan: foto hilang sekarang; ditolak = kembali.
       const old = pg.data;
       if (old && Array.isArray(old.photos)) { pg.data = Object.assign({}, old, { photos: old.photos.filter(x => String(x.id) !== String(id)) }); window.patchPortalMore('progress', pg.data); }
@@ -13284,7 +13271,6 @@
   };
   window.setPoster = function (el) { setToggle(el, 'posterEnabled', 'Poster coach aktif.', 'Poster coach dimatikan.', 'Poster coach', function (v) { window.posterOn = v !== false; }); };   // Fase AG
   window.setShare = function (el) { setToggle(el, 'shareEnabled', 'Kartu bagikan aktif.', 'Kartu bagikan dimatikan.', 'Kartu bagikan', function (v) { window.shareOn = v !== false; }); };
-  window.setWarm = function (el) { setToggle(el, 'warmEnabled', 'Data disiapkan di latar tiap 15 menit.', 'Penyiapan data di latar dimatikan.', 'Siapkan data di latar'); };
   window.setClientGuide = function (el) { setToggle(el, 'clientGuideEnabled', 'Panduan klien baru aktif.', 'Panduan klien baru dimatikan.', 'Panduan klien baru'); };
 
   function finSaveSettings(patch, then) {
@@ -13488,7 +13474,7 @@
   window.addEventListener('online', aqFlush);
 
   // ── Notifikasi (Web Push, Fase X, docs/push) ───────────────────────────────
-  // Chrome / Edge / Firefox di HP dan komputer, Safari iPhone dari Layar Utama. Hanya di halaman statis (butuh service worker
+  // Chrome / Edge / Firefox di HP dan komputer, Safari iPhone dari Layar Utama, aplikasi Android tanpa TWA lewat FCM (Wave 4b). Hanya di halaman statis (butuh service worker
   // sw-app.js, XNK_CONFIG.sw); di halaman Apps Script / pembungkus iframe kartunya tidak muncul. Server: Push.gs; pengirim: GitHub Actions.
   // Kartu muncul hanya bila server sudah dipasangi kunci (portal: getPortalBootstrap.pushKey, panel: getAdminPushStatus).
   const PUSH_KINDS = {
@@ -13519,14 +13505,30 @@
     if (op === 'remove') return adm ? adminCall('removeAdminPush', a) : memberCall('removeMyPush', a);
     return adm ? adminCall('setAdminPushPrefs', a, b) : memberCall('setMyPushPrefs', a, b);
   }
-  function pxSupported() { return !!(window.XNK_CONFIG && window.XNK_CONFIG.sw && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window); }
-  function pxNeedsHome() { return !!(host.ios && !host.standalone); }
+  // Fase AL Wave 4b: aplikasi Android tanpa browser TWA (WebView) tidak punya Web Push; ia memberi window.XNKPush (token FCM).
+  function pxNative() { try { return !!(window.XNKPush && window.XNKPush.ok() === '1'); } catch (e) { return false; } }
+  function pxWeb() { return !!(window.XNK_CONFIG && window.XNK_CONFIG.sw && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window); }
+  function pxSupported() { return pxNative() || pxWeb(); }
+  function pxPerm() { if (pxNative()) { try { return window.XNKPush.perm(); } catch (e) { return 'denied'; } } return Notification.permission; }
+  function pxNativeTok() { try { return String(window.XNKPush.token() || ''); } catch (e) { return ''; } }
+  function pxNativeAsk() {
+    return new Promise(function (ok, no) {
+      const t = setTimeout(function () { window.xnkNativePush = null; no(new Error('Izin notifikasi tidak diberikan.')); }, 60000);
+      window.xnkNativePush = function (tok, perm) {
+        clearTimeout(t); window.xnkNativePush = null;
+        if (tok) ok(String(tok)); else no(new Error(perm === 'denied' ? 'Izin notifikasi tidak diberikan.' : 'Notifikasi belum bisa dinyalakan. Coba lagi.'));
+      };
+      try { window.XNKPush.ask(location.origin + location.pathname); } catch (e) { clearTimeout(t); no(e); }
+    });
+  }
+  function pxNeedsHome() { return !pxNative() && !!(host.ios && !host.standalone); }
   function pxB64(s) {
     const b = (s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'), r = atob(b), o = new Uint8Array(r.length);
     for (let i = 0; i < r.length; i++) o[i] = r.charCodeAt(i);
     return o;
   }
   function pxLabel() {
+    if (pxNative()) return 'Aplikasi · Android';
     const u = navigator.userAgent;
     const b = /Edg\//.test(u) ? 'Edge' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser';
     const o = /Android/.test(u) ? 'Android' : /iPhone|iPad/.test(u) ? 'iPhone' : /Windows/.test(u) ? 'Windows' : /Mac OS/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : '';
@@ -13555,7 +13557,7 @@
   }
   function pxInner() {
     if (!pxSupported() || !px.key) return '';
-    const perm = Notification.permission, on = !!px.sub && perm === 'granted';
+    const perm = pxPerm(), on = !!px.sub && perm === 'granted';
     let sub = '', dis = false;
     if (pxNeedsHome()) { sub = 'Di iPhone: Bagikan → Tambah ke Layar Utama, lalu buka dari ikonnya.'; dis = true; }
     else if (perm === 'denied') { sub = 'Diblokir di browser. Izinkan notifikasi untuk situs ini.'; dis = true; }
@@ -13575,7 +13577,8 @@
     px.initing = true;
     const finish = function () { px.ready = true; px.initing = false; pxPaint(); };
     if (!pxSupported()) { finish(); return; }
-    pxReg().then(function (r) { return r.pushManager.getSubscription(); })
+    (pxNative() ? Promise.resolve(pxNativeTok() ? { native: true, endpoint: 'fcm:' + pxNativeTok() } : null)
+      : pxReg().then(function (r) { return r.pushManager.getSubscription(); }))
       .then(function (sub) { px.sub = sub; px.ep = sub ? sub.endpoint : ''; })
       .catch(function () {})
       .then(function () {
@@ -13589,6 +13592,13 @@
   function pxEnable() {
     px.busy = true; pxPaint();
     const fail = function (e) { px.busy = false; pxPaint(); window.showToast(typeof e === 'string' ? e : pxMsg(e)); };
+    if (pxNative()) {
+      pxNativeAsk().then(function (tok) {
+        px.sub = { native: true, endpoint: 'fcm:' + tok }; px.ep = px.sub.endpoint; _lsSet('xnk_push_fcm', tok);
+        return pxApi('save', { fcm: tok }, pxLabel());
+      }).then(function (st) { px.st = st; px.busy = false; pxPaint(); window.showToast('Notifikasi aktif.', 'bell'); }).catch(fail);
+      return;
+    }
     // requestPermission() sebelum apa pun yang menunggu: Safari hanya mengizinkannya langsung dari ketukan.
     Notification.requestPermission().then(function (perm) {
       if (perm !== 'granted') { fail('Izin notifikasi tidak diberikan.'); return null; }
@@ -13607,7 +13617,10 @@
     const ep = px.ep;
     px.busy = true; pxPaint();
     (ep ? pxApi('remove', ep).catch(function () {}) : Promise.resolve())
-      .then(function () { return px.sub ? px.sub.unsubscribe() : null; }).catch(function () {})
+      .then(function () {
+        if (pxNative()) { _lsSet('xnk_push_fcm', ''); try { window.XNKPush.forget(); } catch (e) {} return null; }
+        return px.sub ? px.sub.unsubscribe() : null;
+      }).catch(function () {})
       .then(function () { px.sub = null; px.ep = ''; px.open = false; px.st = null; px.busy = false; pxPaint(); window.showToast('Notifikasi dimatikan.'); });
   }
   window.pushToggle = function (inp) { if (px.busy) return; if (inp.checked) pxEnable(); else pxDisable(); };
@@ -13644,8 +13657,16 @@
     px.key = String(key || '');
     pxPaint();
     const me = window.publicLoggedMember;
-    if (!px.key || !me || !pxSupported() || Notification.permission !== 'granted') return;
+    if (!px.key || !me || !pxSupported() || pxPerm() !== 'granted') return;
     const stamp = String(_lsGet('xnk_push_sync') || '').split(':');
+    if (pxNative()) {   // token FCM bisa berganti (onNewToken): simpan lagi bila beda, atau tiap 3 hari
+      const tok = pxNativeTok();
+      if (!tok) return;
+      if (stamp[0] === String(me.id) && _lsGet('xnk_push_fcm') === tok && Date.now() - Number(stamp[1]) < 3 * 86400000) return;
+      px.sub = { native: true, endpoint: 'fcm:' + tok }; px.ep = px.sub.endpoint;
+      pxApi('save', { fcm: tok }, pxLabel()).then(function (st) { px.st = st; _lsSet('xnk_push_fcm', tok); _lsSet('xnk_push_sync', me.id + ':' + Date.now()); pxPaint(); }).catch(function () {});
+      return;
+    }
     if (stamp[0] === String(me.id) && Date.now() - Number(stamp[1]) < 3 * 86400000) return;
     pxReg().then(function (r) { return r.pushManager.getSubscription(); }).then(function (sub) {
       if (!sub) return null;
@@ -13709,7 +13730,8 @@
   // Keluar: lepas perangkat dari akun ini (panggilan server dikirim dulu, selagi token masih ada).
   window.pushForget = function () {
     if (px.ep) { try { pxApi('remove', px.ep).catch(function () {}); } catch (e) {} }
-    try { if (px.sub) px.sub.unsubscribe().catch(function () {}); } catch (e) {}
+    if (pxNative()) { try { window.XNKPush.forget(); } catch (e) {} _lsSet('xnk_push_fcm', null); }
+    else { try { if (px.sub) px.sub.unsubscribe().catch(function () {}); } catch (e) {} }
     px.sub = null; px.ep = ''; px.key = ''; px.st = null; px.open = false; px.ready = false; px.initing = false;
     _lsSet('xnk_push_sync', null);
   };
@@ -14767,7 +14789,8 @@
     }
   }
   // ── Pasang aplikasi panel (Pengaturan → Akun): APK / MSI / DMG dari GitHub Release "app-latest" (workflow apps.yml),
-  // jadi tidak perlu Chrome. Hanya di xnk.my.id, bukan di hub atau di dalam aplikasi itu sendiri.
+  // Hanya untuk panel pemilik (xnk.my.id atau app.xnkcoach.id/xnk/), bukan di hub, bukan di dalam aplikasi itu sendiri
+  // (WebView XNKAndroid, Trusted Web Activity = html.app-shell, Pake) dan bukan saat sudah terpasang sebagai PWA.
   var APP_DL = 'https://github.com/xnkzzxd/' + ['X', 'NK'].join('') + '/releases/download/app-latest/' + ['X', 'NK'].join('') + '-Panel-';
   var pwaPrompt = null;
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); pwaPrompt = e; });
@@ -14778,9 +14801,11 @@
   };
   window.pasangCardHtml = function () {
     var host = String(location.hostname || '');
-    if (!/(^|\.)xnk\.my\.id$/.test(host)) return '';
+    var own = /(^|\.)xnk\.my\.id$/.test(host) || (host === 'app.xnkcoach.id' && /^\/xnk\//.test(location.pathname));
+    if (!own) return '';
     var ua = navigator.userAgent || '';
-    if (/XNKAndroid|XNKiOS|Pake|Tauri/i.test(ua)) return '';
+    if (/XNKAndroid|XNKiOS|Pake|Tauri/i.test(ua) || document.documentElement.classList.contains('app-shell')) return '';
+    try { if (window.matchMedia('(display-mode: standalone)').matches) return ''; } catch (e) {}
     var os = /Android/i.test(ua) ? 'android' : /iPhone|iPad|iPod/i.test(ua) ? 'ios' : /Windows/i.test(ua) ? 'win' : /Mac/i.test(ua) ? 'mac' : '';
     var btn = function (file, label, main) {
       return '<a class="btn ' + (main ? 'btn-primary' : 'btn-outline') + ' btn-block" href="' + APP_DL + file + '" rel="noopener">' + icon('download') + ' ' + h(label) + '</a>';
@@ -14791,7 +14816,7 @@
     var ios = os === 'ios' ? '<p class="li-sub">iPhone/iPad: buka ' + h(host) + ' di Safari → Bagikan → <b>Tambah ke Layar Utama</b>.</p>' : '';
     var pwa = pwaPrompt ? '<button type="button" class="btn btn-outline btn-block" onclick="window.pasangPwa()">' + icon('smartphone') + ' Pasang dari browser ini</button>' : '';
     return '<div class="card-flat stack"><div><p class="li-title">Pasang aplikasi</p>' +
-      '<p class="li-sub">Panel ini sebagai aplikasi sendiri, tanpa Chrome. Android: izinkan "pasang dari sumber ini" bila ditanya.</p></div>' +
+      '<p class="li-sub">Panel sebagai aplikasi, dengan notifikasi. Android: izinkan "pasang dari sumber ini" bila ditanya.</p></div>' +
       ios + body + pwa + '</div>';
   };
 
@@ -15359,7 +15384,7 @@
       (c && !c.error && (c.tests || []).length ? row('wa-tes', 'message-circle', 'Hasil tes', 'Hasil tes kebugaran terakhir') : '') +
       (c && !c.error && !c.health ? row('wa-form', 'message-circle', 'Pengingat form kesehatan', 'Minta klien mengisi form') : '');
     $('cpm-title').textContent = 'Menu klien';
-    setHTML('cpm-body', group('Tambah', row('pr', 'list-plus', 'PR baru', '') + row('tes', 'timer', 'Tes kebugaran', '') + row('lewat', 'calendar-check', 'Latihan yang lewat', 'Catat latihan hari sebelumnya') + row('catatan', 'notebook-pen', 'Catatan privat', '')) +
+    setHTML('cpm-body', group('Tambah', row('pr', 'list-plus', 'PR baru', '') + row('tes', 'timer', 'Tes kebugaran', '') + row('lewat', 'calendar-check', 'Latihan yang lewat', 'Catat latihan hari sebelumnya') + row('hevy', 'upload', 'Impor dari Hevy', 'File CSV dari aplikasi Hevy') + row('catatan', 'notebook-pen', 'Catatan privat', '')) +
       group('Kirim lewat WhatsApp', send) +
       group('Klien', row('ubah', 'pencil', 'Ubah data', 'Nama, nomor, paket, sisa sesi') + row('laporan', 'file-text', 'Laporan PDF', 'Rangkuman progres untuk klien') + (window.posterOn !== false ? row('poster', 'image', 'Poster kisah klien', 'Butuh izin klien di portal') : '') +
         (window.lockMoreRow && (window.members || []).some(x => String(x.id) === cpmMember && Array.isArray(x.locks)) ? window.lockMoreRow() : '') + row('tahan', 'pause', 'Tahan klien', 'Cuti, sakit, atau berhenti') + row('hapus', 'trash-2', 'Hapus klien', '', true)));   // Fase AD: laporan, tahan
@@ -15368,7 +15393,7 @@
   window.cpMoreGo = function (k) {
     const id = cpmMember;
     const go = {
-      pr: () => window.addTaskFor(id), tes: () => window.openCareTests(id), lewat: () => window.workoutOpenAdmin(id, '', '', true), catatan: () => window.openCareNotes(id),
+      pr: () => window.addTaskFor(id), tes: () => window.openCareTests(id), lewat: () => window.workoutOpenAdmin(id, '', '', true), hevy: () => window.hviOpen(id), catatan: () => window.openCareNotes(id),
       'wa-latihan': () => window.workoutSummaryWA(id), 'wa-tes': () => window.sendTestResult(id), 'wa-form': () => window.cpHealthRemind(id),
       ubah: () => window.openEditProfileModal(), hapus: () => window.openDeleteConfirmModal(),
       laporan: () => window.reportOpen('admin', id), poster: () => window.posterOpen('kisah', id), tahan: () => window.openHoldSheet(id), kunci: () => window.lockJump()   // Fase AD
@@ -20122,4 +20147,169 @@
       '<div class="fan-grid">' + fanTrend(a.trend) + fanCash(a.forecast) + '</div>' + fanClients(a.clients) + '</div>' +
       '<p class="group-label fin-group fan-month"><span>' + h(finMonthLabel()) + '</span></p>';
   };
+  // ── Impor latihan dari Hevy (2026-12-15) ──────────────────────────────────────────────────────────────────────────
+  // Menu ⋯ klien → Impor dari Hevy → pilih workouts.csv → server menghitung (dry) → Impor. Server: src/ImporHevy.gs.
+  // Hari yang sudah punya catatan dilewati, jadi file yang sama aman diimpor ulang.
+  const hvi = { id: '', csv: '', busy: false };
+  const hviDate = t => { try { return new Date(t + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return t; } };
+  function hviPick(msg) {
+    setHTML('hvi-body',
+      '<p class="li-sub">Di Hevy: <b>Profile → Settings → Export &amp; Import Data → Export Workouts</b>. Lalu pilih file-nya di sini.</p>' +
+      (msg ? '<p class="hvi-err" role="alert">' + h(msg) + '</p>' : '') +
+      '<label class="btn btn-primary btn-block hvi-file" style="margin-top:16px">' + icon('file-up') + '<span>Pilih file CSV</span>' +
+      '<input type="file" accept=".csv,text/csv" class="sr-only" onchange="window.hviFile(this)"></label>');
+  }
+  window.hviOpen = function (memberId) {
+    hvi.id = String(memberId); hvi.csv = ''; hvi.busy = false;
+    hviPick('');
+    openSheet('sheet-hvi');
+  };
+  window.hviFile = function (input) {
+    const f = input && input.files && input.files[0];
+    if (!f) return;
+    if (f.size > 4000000) { hviPick('File terlalu besar (maks 4 MB).'); return; }
+    setHTML('hvi-body', '<div class="skeleton" style="height:160px"></div>');
+    const rd = new FileReader();
+    rd.onerror = () => hviPick('File tidak bisa dibaca.');
+    rd.onload = function () {
+      hvi.csv = String(rd.result || '');
+      adminCall('importHevyWorkouts', hvi.id, hvi.csv, { dry: true }).then(hviPreview).catch(err => hviPick(window.waitErr(err)));
+    };
+    rd.readAsText(f);
+  };
+  function hviPreview(r) {
+    const kv = (k, v) => '<div><p class="k">' + h(k) + '</p><p class="v num">' + v + '</p></div>';
+    const skip = (r.ada || 0) + (r.masaDepan || 0);
+    const days = (r.days || []).slice(0, 5).map(d => '<div class="list-item hvi-day' + (d.ada ? ' is-skip' : '') + '"><div class="grow" style="min-width:0"><p class="li-title truncate">' + h(d.judul || 'Latihan') + '</p><p class="li-sub">' + h(hviDate(d.tanggal)) + ' · ' + d.gerakan + ' gerakan · ' + d.set + ' set</p></div>' +
+      '<span class="li-trail li-sub">' + (d.ada ? 'Sudah ada' : 'Baru') + '</span></div>').join('');
+    setHTML('hvi-body',
+      '<div class="kv">' + kv('Latihan baru', r.baru) + kv('Set', r.sets) + kv('Dari', h(hviDate(r.dari))) + kv('Sampai', h(hviDate(r.sampai))) + '</div>' +
+      (skip ? '<p class="li-sub" style="margin-top:12px">' + skip + ' hari dilewati karena sudah ada catatannya.</p>' : '') +
+      (r.tidakDikenal && r.tidakDikenal.length ? '<p class="li-sub" style="margin-top:8px">Belum ada di pustaka, disimpan dengan namanya: ' + r.tidakDikenal.map(h).join(', ') + '.</p>' : '') +
+      '<div class="hvi-foot">' + (r.baru ? '<button type="button" class="btn btn-primary btn-block" id="hvi-go" onclick="window.hviGo()">Impor ' + r.baru + ' latihan</button>' : '<p class="li-sub">Semua latihan di file ini sudah ada.</p>') +
+      '<button type="button" class="btn btn-ghost btn-block" onclick="window.hviOpen(\'' + h(hvi.id) + '\')">Pilih file lain</button></div>' +
+      (days ? '<p class="group-label" style="margin-top:20px">Terbaru</p><div class="list hvi-days">' + days + '</div>' : ''));
+  }
+  window.hviGo = function () {
+    if (hvi.busy || !hvi.csv) return;
+    hvi.busy = true;
+    const b = $('hvi-go'); if (b) { b.disabled = true; b.textContent = 'Mengimpor…'; }
+    adminCall('importHevyWorkouts', hvi.id, hvi.csv, {}).then(function (r) {
+      hvi.busy = false; hvi.csv = '';
+      if (r && r.workout && !r.workout.error) window.wkSetAdmin(hvi.id, r.workout);
+      window.closeModal();
+      showToast(r && r.baru ? r.baru + ' latihan diimpor.' : 'Tidak ada latihan baru.');
+    }).catch(function (err) {
+      hvi.busy = false;
+      if (b) { b.disabled = false; b.textContent = 'Coba lagi'; }
+      showToast(window.waitErr(err, 'Gagal: '));
+    });
+  };
+  // ── Data langsung (T-3184, pemilik 2026-12-16: "real time untuk SEMUA") ─────────────────────────────────────────────────
+  // Hanya di mesin Supabase: getAdminBootstrap / getPortalBootstrap membawa `live` = { url, key, ch } (Apps Script tidak pernah).
+  // Satu WebSocket ke Supabase Realtime (Broadcast, saluran publik dengan nama acak per coach / per klien). Yang datang hanya
+  // sinyal "ada yang berubah" { s } tanpa data (D99); aplikasi lalu memuat ulang lewat mesin dengan login biasa:
+  //   panel coach  → loadAllData (Beranda, Jadwal, Klien, perpanjangan …), Keuangan bila terbuka, halaman klien yang terbuka
+  //   portal klien → portalLiveRefresh (paket, sisa sesi, jadwal, jam kosong, lalu getPortalMore bila versinya berubah)
+  // s = sidik token yang menyimpan: simpanan perangkat ini sendiri tidak memuat ulang. Pemeriksaan versi 60 detik tetap jalan
+  // sebagai cadangan. Saat aplikasi tersembunyi > 60 detik soket ditutup (batas koneksi paket Free), dibuka lagi saat tampil,
+  // dan sekali sambung ulang = satu kali segarkan (sinyal yang terlewat).
+  const lv = { info: null, mode: '', key: '', ws: null, ref: 0, hb: 0, retry: 0, rt: 0, hide: 0, joined: false, had: false,
+    sig: '', t: 0, busy: false, again: false, last: 0, n: 0 };
+  const LV_HB = 25000, LV_HIDE = 60000, LV_GAP = 2000;
+  const lvToken = () => _lsGet(lv.mode === 'admin' ? ADMIN_TOKEN_KEY : MEMBER_TOKEN_KEY) || '';
+  function lvSig(tok) {
+    lv.sig = '';
+    try {
+      if (!tok || !window.crypto || !crypto.subtle || !window.TextEncoder) return;
+      crypto.subtle.digest('SHA-256', new TextEncoder().encode(tok)).then(function (b) {
+        lv.sig = Array.from(new Uint8Array(b)).map(function (x) { return x.toString(16).padStart(2, '0'); }).join('').slice(0, 12);
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  function lvClose() {
+    clearInterval(lv.hb); clearTimeout(lv.rt); lv.hb = 0; lv.rt = 0; lv.joined = false;
+    const ws = lv.ws; lv.ws = null;
+    if (ws) { ws.onclose = ws.onerror = ws.onmessage = ws.onopen = null; try { ws.close(); } catch (e) {} }
+  }
+  function lvSend(o) { try { if (lv.ws && lv.ws.readyState === 1) lv.ws.send(JSON.stringify(o)); } catch (e) {} }
+  function lvOpen() {
+    if (lv.ws || !lv.info || !window.WebSocket || document.visibilityState !== 'visible' || navigator.onLine === false || !lvToken()) return;
+    let ws;
+    try { ws = new WebSocket(lv.info.url.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(lv.info.key) + '&vsn=1.0.0'); }
+    catch (e) { return lvLater(); }
+    lv.ws = ws;
+    ws.onopen = function () {
+      lv.info.ch.forEach(function (ch) {
+        const r = String(++lv.ref);
+        lvSend({ topic: 'realtime:' + ch, event: 'phx_join', ref: r, join_ref: r,
+          payload: { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, private: false } } });
+      });
+      lv.hb = setInterval(function () { lvSend({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++lv.ref) }); }, LV_HB);
+    };
+    ws.onmessage = function (e) {
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (!m) return;
+      if (m.event === 'phx_reply' && m.payload && m.payload.status === 'ok' && m.topic !== 'phoenix' && !lv.joined) {
+        lv.joined = true; lv.retry = 0;
+        if (lv.had) lvSoon(0);   // sambung ulang: ambil yang terlewat sekali
+        lv.had = true;
+      } else if (m.event === 'broadcast' && m.payload && m.payload.event === 'c') {
+        const p = m.payload.payload || {};
+        if (p.s && lv.sig && p.s === lv.sig) return;   // simpanan perangkat ini sendiri
+        lvSoon(lv.mode === 'portal' ? Math.floor(Math.random() * 1500) : 0);
+      } else if (m.event === 'phx_error' || m.event === 'phx_close') {
+        lvClose(); lvLater();
+      }
+    };
+    ws.onclose = ws.onerror = function () { if (lv.ws === ws) { lvClose(); lvLater(); } };
+  }
+  function lvLater() {
+    if (!lv.info || lv.rt) return;
+    const wait = Math.min(60000, 2000 * Math.pow(2, lv.retry++));
+    lv.rt = setTimeout(function () { lv.rt = 0; lvOpen(); }, wait);
+  }
+  function lvSoon(extra) {
+    clearTimeout(lv.t);
+    lv.t = setTimeout(lvRun, 800 + (extra || 0));
+  }
+  function lvRun() {
+    if (!lv.info || !lvToken() || document.visibilityState !== 'visible') return;
+    if (window.wqBusy()) { window.wqOnIdle('live', lvRun); return; }   // simpanan sendiri masih berjalan: tunggu, lalu muat
+    if (lv.busy) { lv.again = true; return; }
+    const gap = LV_GAP - (Date.now() - lv.last);
+    if (gap > 0) { lv.t = setTimeout(lvRun, gap); return; }
+    lv.busy = true; lv.last = Date.now(); lv.n++;
+    let job;
+    if (lv.mode === 'admin') {
+      if (window.isPublicView || ui.mode !== 'admin') job = Promise.resolve();
+      else job = Promise.all([
+        window.loadAllData(),
+        window.currentView === 'finance' && window.finRefresh ? window.finRefresh() : null,
+      ]).then(function () { if (window.panelVerCheck) window.panelVerCheck(true); });
+    } else job = window.portalLiveRefresh ? window.portalLiveRefresh() : Promise.resolve();
+    Promise.resolve(job).catch(function () {}).then(function () {
+      lv.busy = false;
+      if (lv.again) { lv.again = false; lvSoon(0); }
+    });
+  }
+  /** Dari bootstrap: info = { url, key, ch: [nama saluran] } atau null (Apps Script / mesin tanpa Realtime). */
+  window.liveSet = function (info, mode) {
+    const ok = info && typeof info.url === 'string' && /^https:\/\//.test(info.url) && info.key && Array.isArray(info.ch) && info.ch.length;
+    const key = ok ? mode + '|' + info.url + '|' + info.ch.join(',') : '';
+    if (key === lv.key) return;
+    lvClose(); lv.retry = 0; lv.had = false;
+    lv.key = key; lv.info = ok ? { url: info.url.replace(/\/+$/, ''), key: String(info.key), ch: info.ch.map(String) } : null; lv.mode = ok ? mode : '';
+    if (!ok) return;
+    lvSig(lvToken());
+    lvOpen();
+  };
+  window.liveStop = function () { lv.key = ''; lv.info = null; lvClose(); };
+  window.liveState = function () { return { on: !!lv.info, mode: lv.mode, open: !!(lv.ws && lv.ws.readyState === 1), joined: lv.joined, runs: lv.n }; };
+  document.addEventListener('visibilitychange', function () {
+    clearTimeout(lv.hide);
+    if (document.visibilityState === 'hidden') { lv.hide = setTimeout(lvClose, LV_HIDE); return; }
+    if (!lv.ws) lvOpen();
+  });
+  window.addEventListener('online', function () { if (!lv.ws) { lv.retry = 0; clearTimeout(lv.rt); lv.rt = 0; lvOpen(); } });
 })();
