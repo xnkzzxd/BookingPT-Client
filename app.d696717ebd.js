@@ -1378,7 +1378,7 @@
   // [id, ikon, judul, kelompok, kata cari]. Kelompok = jarak di daftar (ala macOS), tanpa judul kelompok.
   const SET_SECTIONS = [
     ['tampilan', 'sun-moon', 'Tampilan', 0, 'tema gelap terang fitur klien bahasa mata uang'],
-    ['akun', 'user-round', 'Akun', 0, 'keluar unduh data langganan paket coach aplikasi pasang'],
+    ['akun', 'user-round', 'Akun', 0, 'keluar unduh data langganan paket coach aplikasi pasang perbarui android versi'],
     ['keamanan', 'lock', 'Keamanan', 0, 'pin sandi login sesi kunci'],
     ['paket', 'package', 'Paket & Harga', 1, 'harga kategori urutan'],
     ['jam', 'calendar-clock', 'Jam Operasional', 1, 'jam buka tutup hari'],
@@ -1512,7 +1512,7 @@
     keuangan: function () { return finSettingsHtml(); },
     latihan: function () { return exAliasHtml(); },
     akun: function () {
-      return (window.planCardHtml ? window.planCardHtml() : '') + (window.pasangCardHtml ? window.pasangCardHtml() : '') + (window.unduhCardHtml ? window.unduhCardHtml() : '') + '<div class="card-flat"><div class="row-between"><p class="li-title">Keluar dari perangkat ini</p>' +
+      return (window.planCardHtml ? window.planCardHtml() : '') + (window.pasangCardHtml ? window.pasangCardHtml() : '') + (window.appUpdHtml ? window.appUpdHtml() : '') + (window.unduhCardHtml ? window.unduhCardHtml() : '') + '<div class="card-flat"><div class="row-between"><p class="li-title">Keluar dari perangkat ini</p>' +
         '<button type="button" class="btn btn-outline btn-sm" onclick="window.logoutCurrent()">' + icon('log-out') + ' Keluar</button></div></div>';
     },
     paket: function () { return '<div class="stack" id="pkg-root">' + pkgHtml() + '</div>'; },
@@ -2942,9 +2942,11 @@
       if (b && Array.isArray(b.holds) && !window.wqStale(snap)) window.holds = b.holds;   // Fase AD1
       if (b && 'dataRequests' in b && !window.wqStale(snap)) window.dataReqs = b.dataRequests;   // T-3187 (tidak disimpan di salinan admin)
       if (b && 'bell' in b && window.nbSetInfo) window.nbSetInfo(b.bell);   // Fase AL Wave 3: angka lonceng
+      if (b && 'pageUrl' in b) window.pageUrl = b.pageUrl || '';   // 2026-12-18: halaman publik coach (Coach → Profil → Bagikan halaman saya)
       if (b) window.lockOn = b.lockOn === true;   // Fase AH: saklar utama (tanpa field = Library lama = mati)
       if (b && 'loc' in b) setCurFrom(b.loc);   // Fase AM: mata uang akun
       if (b && 'loc' in b && window.tzAuto) window.tzAuto(b.loc);   // Fase AM: zona otomatis dari perangkat (sekali)
+      if (b && 'loc' in b && window.ccAuto) window.ccAuto();   // Fase AM (4d): negara otomatis dari perangkat (sekali)
       if (b && window.liveSet) window.liveSet(b.live || null, 'admin');   // T-3184: sinyal langsung (hanya di mesin Supabase)
       ui.dataReady = true;
       window.hideGlobalLoader();
@@ -5610,6 +5612,7 @@
     if (!m) return;
     $('edit-member-name').value = m.name || '';
     $('edit-member-phone').value = m.phone || '';
+    if (window.emailField) window.emailField('edit-member-email', m.email);   // Fase AM
     $('edit-member-goal').value = m.goal || '';
     $('edit-member-total').value = m.totalSessions || 10;
     $('edit-member-used').value = m.usedSessions || 0;
@@ -5623,13 +5626,14 @@
     const data = {
       id: window.selectedMemberId,
       name: $('edit-member-name').value,
-      phone: sanitizePhone($('edit-member-phone').value),
+      phone: phoneIn($('edit-member-phone').value),
       goal: $('edit-member-goal').value,
       totalSessions: parseInt($('edit-member-total').value, 10),
       usedSessions: parseInt($('edit-member-used').value, 10),
       packageId: $('edit-member-package').value || '',
       coachId: $('edit-member-coach').value || ''
     };
+    if (!$('edit-member-email-f').classList.contains('hide')) data.email = String($('edit-member-email').value || '').trim().toLowerCase();   // Fase AM
     const pkg = window.priceListData.find(p => String(p.id) === String(data.packageId));
     data.packageName = pkg ? pkg.namaPaket : '';
     const coach = window.coaches.find(c => String(c.id) === String(data.coachId));
@@ -5731,6 +5735,7 @@
     $('member-submit').textContent = renew ? 'Perpanjang' : 'Simpan klien';
     $('member-phone').readOnly = !!renew;
     $('member-phone-hint').classList.toggle('hide', !!renew);
+    if (window.emailField) window.emailField('member-email', '', !!renew);   // Fase AM: email klien opsional
   }
   window.openAddMemberModal = function () {
     memberSheetMode(false);
@@ -5758,13 +5763,14 @@
     e.preventDefault();
     const data = {
       name: $('member-name').value,
-      phone: sanitizePhone($('member-phone').value),
+      phone: phoneIn($('member-phone')),
       goal: $('member-goal').value,
       totalSessions: parseInt($('member-total-sessions').value, 10),
       usedSessions: parseInt($('member-used-sessions').value, 10),
       packageId: $('member-package').value || '',
       coachId: $('member-coach').value || ''
     };
+    if (!$('member-email-f').classList.contains('hide') && $('member-email').value.trim()) data.email = $('member-email').value.trim().toLowerCase();   // Fase AM
     const done = busy(e.target.querySelector('button[type=submit]'), 'Menyimpan…');
     adminCall('addMember', data).then(function (res) {
       done();
@@ -5825,6 +5831,8 @@
     if (window.coaches.length) {
       html += '<button type="button" class="card-flat list-item interactive" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.openHoursPage()">' + icon('calendar-clock') + '<span class="grow"><span class="li-title" style="display:block">Jam kerja &amp; cuti</span><span class="li-sub">Atur jam tersedia dan hari libur</span></span>' + icon('chevron-right') + '</button>';
     }
+    // 2026-12-18 (Zan): halaman publik coach (profil, tempat, paket, jam kosong) untuk dibagikan ke calon klien.
+    if (window.pageUrl) html += '<button type="button" class="card-flat list-item interactive" id="coach-page" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.pageShareOpen()">' + icon('share-2') + '<span class="grow"><span class="li-title" style="display:block">Bagikan halaman saya</span><span class="li-sub truncate" style="display:block">' + h(String(window.pageUrl).replace(/^https:\/\//, '').replace(/\/$/, '')) + '</span></span>' + icon('chevron-right') + '</button>';
     if (window.posterOn !== false) html += '<button type="button" class="card-flat list-item interactive" id="coach-poster" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.posterOpen()">' + icon('image') + '<span class="grow"><span class="li-title" style="display:block">Buat poster</span><span class="li-sub">Promo paket, slot kosong, profil, testimoni, hasil coaching</span></span>' + icon('chevron-right') + '</button>';   // Fase AG
     if (!list.length) {
       html += emptyState('dumbbell', 'Belum ada coach', 'Tambahkan coach untuk mulai membagi sesi.');
@@ -5845,6 +5853,32 @@
     loadHub();
     if (ctab === 'ulasan' && window.rvReport) window.rvReport();
   }
+  // Bagikan halaman saya: lembar kecil dengan Bagikan (bila HP punya lembar bagikan), WhatsApp, Salin link, Buka halaman.
+  // Pesan WhatsApp dikirim coach sendiri lewat wa.me (tanpa API).
+  window.pageShareOpen = function () {
+    const url = String(window.pageUrl || ''); if (!url) return;
+    const text = 'Lihat profil, paket, dan jam kosong saya, lalu booking di sini:';
+    const row = (ic, title, sub, attr) => '<' + (attr.indexOf('href=') === 0 ? 'a ' : 'button type="button" ') + attr + ' class="card-flat list-item interactive" style="width:100%;text-align:left;text-decoration:none;color:inherit">' + icon(ic) +
+      '<span class="grow"><span class="li-title" style="display:block">' + title + '</span>' + (sub ? '<span class="li-sub truncate" style="display:block">' + sub + '</span>' : '') + '</span></' + (attr.indexOf('href=') === 0 ? 'a' : 'button') + '>';
+    let body = '<div class="stack" style="gap:8px">';
+    if (navigator.share) body += row('share-2', 'Bagikan…', 'Instagram, WhatsApp, dan aplikasi lain', 'onclick="window.pageShareGo()"');
+    else body += row('message-circle', 'Kirim lewat WhatsApp', 'Pilih kontak atau grup', 'href="https://wa.me/?text=' + h(encodeURIComponent(text + ' ' + url)) + '" target="_blank" rel="noopener"');
+    body += row('copy', 'Salin link', h(url.replace(/^https:\/\//, '').replace(/\/$/, '')), 'onclick="window.pageCopy()"');
+    body += row('external-link', 'Buka halaman', 'Lihat seperti calon klien', 'href="' + h(url) + '" target="_blank" rel="noopener"');
+    body += '</div><p class="hint" style="margin-top:12px">Calon klien melihat profil, tempat, paket, dan jam kosong, lalu daftar dan booking sendiri.</p>';
+    $('cpm-title').textContent = 'Halaman saya';
+    setHTML('cpm-body', body);
+    openSheet('sheet-cp-more');
+  };
+  window.pageShareGo = function () {
+    const url = String(window.pageUrl || '');
+    navigator.share({ title: document.title, text: 'Lihat profil, paket, dan jam kosong saya, lalu booking di sini:', url: url }).catch(function () {});
+  };
+  window.pageCopy = function () {
+    const url = String(window.pageUrl || '');
+    const done = function () { window.closeModal(); window.showToast('Link disalin.'); };
+    try { navigator.clipboard.writeText(url).then(done, function () { window.showToast(url); }); } catch (e) { window.showToast(url); }
+  };
   window.coachTab = function (k) {
     window.ui = window.ui || {}; window.ui.coachTab = k;
     ['klien', 'coach', 'ulasan'].forEach(function (t) { const x = $('ct-' + t); if (x) x.classList.toggle('hide', k !== t); });
@@ -8960,7 +8994,7 @@
     const editId = $('coach-edit-id').value;
     const old = editId ? coachList().find(c => String(c.id) === String(editId)) : null;
     const data = {
-      name: $('coach-name').value, phone: sanitizePhone($('coach-phone').value), specialty: $('coach-specialty').value,
+      name: $('coach-name').value, phone: phoneIn($('coach-phone').value), specialty: $('coach-specialty').value,
       bio: $('coach-bio').value, experience: $('coach-experience').value, headline: $('coach-headline').value,
       certifications: $('coach-certs').value, achievements: $('coach-achievements').value,
       location: $('coach-location').value, instagram: $('coach-instagram').value,
@@ -9051,6 +9085,7 @@
       '<button type="button" class="btn btn-outline btn-block" onclick="window.navigate(\'public-catalog\')">' + icon('package') + 'Lihat paket latihan</button></div>' +
       '</form><div class="auth-art" aria-hidden="true"><div class="art-grid"></div><div class="art-orb o3"></div><div class="art-orb o2"></div><div class="art-orb o1"></div>' +
       '<span class="logo-mark art-logo"></span><div class="art-caption"><b>XNK Personal Training</b><span>Booking latihan tanpa ribet.</span></div></div></div>');
+    if (window.phoneFieldsFix) window.phoneFieldsFix(el);   // Fase AM (4d): awalan kode negara akun
   }
 
   window.showMemberLinkMessage = function (message) {
@@ -9064,7 +9099,7 @@
   window.handlePublicLogin = function (e) {
     if (e) e.preventDefault();
     const input = $('login-phone');
-    const phone = sanitizePhone(input ? input.value : '');
+    const phone = phoneIn(input || '');
     if (!phone) { if (input) input.focus(); return; }
     window.showMemberLinkMessage('');
     if (!hasServer()) { window.showMemberLinkMessage('Mode pratinjau: login tidak tersedia.'); return; }
@@ -11534,7 +11569,7 @@
 
   window.submitRegistration = function (e) {
     e.preventDefault();
-    const data = { name: $('reg-name').value, phone: sanitizePhone($('reg-phone').value), goal: $('reg-goal').value, packageId: $('reg-data-package-id').value };
+    const data = { name: $('reg-name').value, phone: phoneIn($('reg-phone')), goal: $('reg-goal').value, packageId: $('reg-data-package-id').value };
     if (!$('reg-coach-field').classList.contains('hide')) {
       data.coachId = $('reg-coach').value;
       if (!data.coachId) { window.showToast('Pilih coach dulu.'); $('reg-coach').focus(); return; }
@@ -14083,7 +14118,7 @@
     tiles += tile('window.openSettings()', 'sun-moon', 'Tampilan', 'Tema dan warna aksen');
     tiles += tile('window.openMyProfile()', 'user-round', 'Data akun', 'Nama, email, foto');
     setHTML(el, '<div class="px-wrap px-stack px-2col px-saya">' + pxHead('Saya', '') + '<div class="px-band gfx-kontur"></div><div class="px-col px-sticky">' + athleteCardHtml({ hang: true }) + '</div>' +
-      '<div class="px-col">' + (window.pushWrapHtml ? window.pushWrapHtml() : '') + '<div class="px-tiles">' + tiles + '</div>' + (window.posterConsentHtml ? window.posterConsentHtml(false) : '') + (window.dqGroupHtml ? window.dqGroupHtml() : '') +
+      '<div class="px-col">' + (window.pushWrapHtml ? window.pushWrapHtml() : '') + '<div class="px-tiles">' + tiles + '</div>' + (window.posterConsentHtml ? window.posterConsentHtml(false) : '') + (window.dqGroupHtml ? window.dqGroupHtml() : '') + (window.appUpdHtml ? window.appUpdHtml() : '') +
       '<button type="button" class="btn btn-ghost btn-block" onclick="window.logoutCurrent()">' + icon('log-out') + 'Keluar</button></div></div>');
   }
 
@@ -14590,7 +14625,7 @@
   const regx = { step: 0, phone: '', name: '', goal: '', pkg: '', coach: '', resume: 0 };
   const REG_T = ['', 'Nama', 'Paket & coach', 'Jadwal pertama', 'Tubuh & tujuan', 'Form kesehatan'];
   window.regOpen = function (phone) {
-    Object.assign(regx, { step: 1, phone: sanitizePhone(phone || window._pendingPhone || ''), name: '', goal: '', pkg: '', coach: '', resume: 0 });
+    Object.assign(regx, { step: 1, phone: phoneIn(phone || window._pendingPhone || ''), name: '', goal: '', pkg: '', coach: '', resume: 0 });
     if (!regx.phone) { window.navigate('public-login'); return; }
     regDraw();
     openSheet('sheet-reg');
@@ -15577,9 +15612,12 @@
     const send = (wd && wd.days && wd.days.length ? row('wa-latihan', 'message-circle', 'Ringkasan latihan', 'Latihan terakhir yang dicatat') : '') +
       (c && !c.error && (c.tests || []).length ? row('wa-tes', 'message-circle', 'Hasil tes', 'Hasil tes kebugaran terakhir') : '') +
       (c && !c.error && !c.health ? row('wa-form', 'message-circle', 'Pengingat form kesehatan', 'Minta klien mengisi form') : '');
+    const mm = (window.members || []).find(x => String(x.id) === cpmMember) || {};
+    const reach = (window.worldOn && window.worldOn() && mm.phone ? row('sms', 'message-square', 'Kirim SMS', '') : '') +
+      (mm.email ? row('email', 'mail', 'Kirim email', mm.email) : '');   // Fase AM: hanya di luar Indonesia / bila ada email
     $('cpm-title').textContent = 'Menu klien';
     setHTML('cpm-body', group('Tambah', row('pr', 'list-plus', 'PR baru', '') + row('tes', 'timer', 'Tes kebugaran', '') + row('lewat', 'calendar-check', 'Latihan yang lewat', 'Catat latihan hari sebelumnya') + row('hevy', 'upload', 'Impor dari Hevy', 'File CSV dari aplikasi Hevy') + row('catatan', 'notebook-pen', 'Catatan privat', '')) +
-      group('Kirim lewat WhatsApp', send) +
+      group('Kirim lewat WhatsApp', send) + group('Hubungi', reach) +
       group('Klien', row('ubah', 'pencil', 'Ubah data', 'Nama, nomor, paket, sisa sesi') + row('laporan', 'file-text', 'Laporan PDF', 'Rangkuman progres untuk klien') + (window.posterOn !== false ? row('poster', 'image', 'Poster kisah klien', 'Butuh izin klien di portal') : '') +
         (window.lockMoreRow && (window.members || []).some(x => String(x.id) === cpmMember && Array.isArray(x.locks)) ? window.lockMoreRow() : '') + row('tahan', 'pause', 'Tahan klien', 'Cuti, sakit, atau berhenti') + row('hapus', 'trash-2', 'Hapus klien', '', true)));   // Fase AD: laporan, tahan
     openSheet('sheet-cp-more');
@@ -15588,6 +15626,7 @@
     const id = cpmMember;
     const go = {
       pr: () => window.addTaskFor(id), tes: () => window.openCareTests(id), lewat: () => window.workoutOpenAdmin(id, '', '', true), hevy: () => window.hviOpen(id), catatan: () => window.openCareNotes(id),
+      sms: () => window.contactClient(id, 'sms'), email: () => window.contactClient(id, 'email'),
       'wa-latihan': () => window.workoutSummaryWA(id), 'wa-tes': () => window.sendTestResult(id), 'wa-form': () => window.cpHealthRemind(id),
       ubah: () => window.openEditProfileModal(), hapus: () => window.openDeleteConfirmModal(),
       laporan: () => window.reportOpen('admin', id), poster: () => window.posterOpen('kisah', id), tahan: () => window.openHoldSheet(id), kunci: () => window.lockJump()   // Fase AD
@@ -20661,6 +20700,25 @@
   const LANG_CUR = LANG_CFG.lang === 'en' ? 'en' : 'id';
   function langOn() { return Array.isArray(LANG_CFG.langs) && LANG_CFG.langs.indexOf('en') !== -1; }
   window.langOn = langOn;
+  // Fase AM Wave 4d: akun di luar Indonesia (bahasa Inggris, mata uang lain, atau negara lain).
+  window.worldOn = function () { return langOn() || (window.XNK_CUR || 'IDR') !== 'IDR' || (window.XNK_CC || 'ID') !== 'ID'; };
+  // Kolom email klien: tampil untuk akun di luar Indonesia, atau bila klien sudah punya email.
+  window.emailField = function (id, val, hide) {
+    const f = $(id + '-f'); if (!f) return false;
+    const on = !hide && (window.worldOn() || !!val);
+    f.classList.toggle('hide', !on);
+    $(id).value = val || '';
+    return on;
+  };
+  // Tombol SMS / email ke klien: dibuka oleh aplikasi ponsel sendiri, tanpa gerbang pengirim.
+  window.contactClient = function (id, how) {
+    const m = (window.members || []).find(x => String(x.id) === String(id));
+    if (!m) return;
+    const d = String(m.phone || '').replace(/\D/g, '');
+    const href = how === 'email' ? (m.email ? 'mailto:' + encodeURIComponent(m.email).replace(/%40/g, '@') : '') : (d ? 'sms:+' + d : '');
+    if (!href) { window.showToast(how === 'email' ? 'Klien belum punya email.' : 'Nomor klien kosong.'); return; }
+    const a = document.createElement('a'); a.href = href; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+  };
   window.setLang = function (l) {
     if (l !== 'en' && l !== 'id') return;
     try { localStorage.setItem('xnk_lang', l); } catch (e) {}
@@ -20731,7 +20789,7 @@
     ['CAD', 'Canadian dollar (C$)'], ['NZD', 'New Zealand dollar (NZ$)'], ['SGD', 'Singapore dollar (S$)'], ['MYR', 'Ringgit (RM)'],
     ['PHP', 'Philippine peso (₱)'], ['THB', 'Thai baht (฿)'], ['AED', 'UAE dirham (AED)'], ['SAR', 'Saudi riyal (SAR)'], ['JPY', 'Japanese yen (¥)']];
   window.curCardHtml = function () {
-    if (!langOn() && curIdr() && coachTz() === 'Asia/Jakarta') return '';
+    if (!langOn() && curIdr() && coachTz() === 'Asia/Jakarta' && (window.XNK_CC || 'ID') === 'ID') return '';
     if (window.isCoachRole && window.isCoachRole()) return '';
     const cur = curCode();
     return '<div class="card-flat stack"><label class="label" for="set-cur">Mata uang</label><select class="select" id="set-cur" onchange="window.setCurSel(this)">' +
@@ -20740,7 +20798,7 @@
       '<label class="label" for="set-tz">Zona waktu</label><select class="select" id="set-tz" onchange="window.setTzSel(this)">' +
       TZ_LIST.map(function (z) { return '<option value="' + z + '"' + (z === coachTz() ? ' selected' : '') + '>' + h(tzName(z)) + '</option>'; }).join('') +
       '</select><p class="hint">' + (window.XNK_TZSET === 'auto' ? 'Diatur otomatis dari perangkat ini. ' : '') +
-      'Jam kerja, booking dan pengingat mengikuti zona ini. Sesi yang sudah ada tetap pada saat yang sama.</p></div>';
+      'Jam kerja, booking dan pengingat mengikuti zona ini. Sesi yang sudah ada tetap pada saat yang sama.</p>' + window.ccCardHtml() + '</div>';
   };
   // Fase AM (Gelombang 4b): sama dengan COACH_TZ_LIST di src/Lokal.gs.
   const TZ_LIST = ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura', 'Asia/Singapore', 'Asia/Kuala_Lumpur', 'Asia/Manila',
@@ -20837,6 +20895,99 @@
       window.showToast(waitErr(err));
     });
   };
+  // ── Fase AM (Gelombang 4d): negara akun = kode telepon nomor lokal ─────────────────────────────────
+  // Sama dengan PHONE_DIAL di src/Lokal.gs (libphonenumber). Nama negara dari Intl.DisplayNames dalam bahasa halaman.
+  const CC_DIAL = (function (t) { const o = {}; t.split(',').forEach(function (x) { const p = x.split(':'); o[p[0]] = p[1]; }); return o; })('AC:247,AD:376,AE:971,AF:93,AG:1,AI:1,AL:355,AM:374,AO:244,AR:54,AS:1,AT:43,AU:61,AW:297,AX:358,AZ:994,BA:387,BB:1,BD:880,BE:32,BF:226,BG:359,BH:973,BI:257,BJ:229,BL:590,BM:1,BN:673,BO:591,BQ:599,BR:55,BS:1,BT:975,BW:267,BY:375,BZ:501,CA:1,CC:61,CD:243,CF:236,CG:242,CH:41,CI:225,CK:682,CL:56,CM:237,CN:86,CO:57,CR:506,CU:53,CV:238,CW:599,CX:61,CY:357,CZ:420,DE:49,DJ:253,DK:45,DM:1,DO:1,DZ:213,EC:593,EE:372,EG:20,EH:212,ER:291,ES:34,ET:251,FI:358,FJ:679,FK:500,FM:691,FO:298,FR:33,GA:241,GB:44,GD:1,GE:995,GF:594,GG:44,GH:233,GI:350,GL:299,GM:220,GN:224,GP:590,GQ:240,GR:30,GT:502,GU:1,GW:245,GY:592,HK:852,HN:504,HR:385,HT:509,HU:36,ID:62,IE:353,IL:972,IM:44,IN:91,IO:246,IQ:964,IR:98,IS:354,IT:39,JE:44,JM:1,JO:962,JP:81,KE:254,KG:996,KH:855,KI:686,KM:269,KN:1,KP:850,KR:82,KW:965,KY:1,KZ:7,LA:856,LB:961,LC:1,LI:423,LK:94,LR:231,LS:266,LT:370,LU:352,LV:371,LY:218,MA:212,MC:377,MD:373,ME:382,MF:590,MG:261,MH:692,MK:389,ML:223,MM:95,MN:976,MO:853,MP:1,MQ:596,MR:222,MS:1,MT:356,MU:230,MV:960,MW:265,MX:52,MY:60,MZ:258,NA:264,NC:687,NE:227,NF:672,NG:234,NI:505,NL:31,NO:47,NP:977,NR:674,NU:683,NZ:64,OM:968,PA:507,PE:51,PF:689,PG:675,PH:63,PK:92,PL:48,PM:508,PR:1,PS:970,PT:351,PW:680,PY:595,QA:974,RE:262,RO:40,RS:381,RU:7,RW:250,SA:966,SB:677,SC:248,SD:249,SE:46,SG:65,SH:290,SI:386,SJ:47,SK:421,SL:232,SM:378,SN:221,SO:252,SR:597,SS:211,ST:239,SV:503,SX:1,SY:963,SZ:268,TA:290,TC:1,TD:235,TG:228,TH:66,TJ:992,TK:690,TL:670,TM:993,TN:216,TO:676,TR:90,TT:1,TV:688,TW:886,TZ:255,UA:380,UG:256,US:1,UY:598,UZ:998,VA:39,VC:1,VE:58,VG:1,VI:1,VN:84,VU:678,WF:681,WS:685,XK:383,YE:967,YT:262,ZA:27,ZM:260,ZW:263');
+  // Zona waktu IANA → negara (zone.tab), untuk menebak negara dari perangkat.
+  const TZ_CC = (function (t) { const o = {}; t.split(',').forEach(function (x) { const i = x.lastIndexOf(':'); o[x.slice(0, i)] = x.slice(i + 1); }); return o; })('Africa/Abidjan:CI,Africa/Accra:GH,Africa/Addis_Ababa:ET,Africa/Algiers:DZ,Africa/Asmara:ER,Africa/Bamako:ML,Africa/Bangui:CF,Africa/Banjul:GM,Africa/Bissau:GW,Africa/Blantyre:MW,Africa/Brazzaville:CG,Africa/Bujumbura:BI,Africa/Cairo:EG,Africa/Casablanca:MA,Africa/Ceuta:ES,Africa/Conakry:GN,Africa/Dakar:SN,Africa/Dar_es_Salaam:TZ,Africa/Djibouti:DJ,Africa/Douala:CM,Africa/El_Aaiun:EH,Africa/Freetown:SL,Africa/Gaborone:BW,Africa/Harare:ZW,Africa/Johannesburg:ZA,Africa/Juba:SS,Africa/Kampala:UG,Africa/Khartoum:SD,Africa/Kigali:RW,Africa/Kinshasa:CD,Africa/Lagos:NG,Africa/Libreville:GA,Africa/Lome:TG,Africa/Luanda:AO,Africa/Lubumbashi:CD,Africa/Lusaka:ZM,Africa/Malabo:GQ,Africa/Maputo:MZ,Africa/Maseru:LS,Africa/Mbabane:SZ,Africa/Mogadishu:SO,Africa/Monrovia:LR,Africa/Nairobi:KE,Africa/Ndjamena:TD,Africa/Niamey:NE,Africa/Nouakchott:MR,Africa/Ouagadougou:BF,Africa/Porto-Novo:BJ,Africa/Sao_Tome:ST,Africa/Tripoli:LY,Africa/Tunis:TN,Africa/Windhoek:NA,America/Adak:US,America/Anchorage:US,America/Anguilla:AI,America/Antigua:AG,America/Araguaina:BR,America/Argentina/Buenos_Aires:AR,America/Argentina/Catamarca:AR,America/Argentina/Cordoba:AR,America/Argentina/Jujuy:AR,America/Argentina/La_Rioja:AR,America/Argentina/Mendoza:AR,America/Argentina/Rio_Gallegos:AR,America/Argentina/Salta:AR,America/Argentina/San_Juan:AR,America/Argentina/San_Luis:AR,America/Argentina/Tucuman:AR,America/Argentina/Ushuaia:AR,America/Aruba:AW,America/Asuncion:PY,America/Atikokan:CA,America/Bahia:BR,America/Bahia_Banderas:MX,America/Barbados:BB,America/Belem:BR,America/Belize:BZ,America/Blanc-Sablon:CA,America/Boa_Vista:BR,America/Bogota:CO,America/Boise:US,America/Cambridge_Bay:CA,America/Campo_Grande:BR,America/Cancun:MX,America/Caracas:VE,America/Cayenne:GF,America/Cayman:KY,America/Chicago:US,America/Chihuahua:MX,America/Ciudad_Juarez:MX,America/Costa_Rica:CR,America/Coyhaique:CL,America/Creston:CA,America/Cuiaba:BR,America/Curacao:CW,America/Danmarkshavn:GL,America/Dawson:CA,America/Dawson_Creek:CA,America/Denver:US,America/Detroit:US,America/Dominica:DM,America/Edmonton:CA,America/Eirunepe:BR,America/El_Salvador:SV,America/Fort_Nelson:CA,America/Fortaleza:BR,America/Glace_Bay:CA,America/Goose_Bay:CA,America/Grand_Turk:TC,America/Grenada:GD,America/Guadeloupe:GP,America/Guatemala:GT,America/Guayaquil:EC,America/Guyana:GY,America/Halifax:CA,America/Havana:CU,America/Hermosillo:MX,America/Indiana/Indianapolis:US,America/Indiana/Knox:US,America/Indiana/Marengo:US,America/Indiana/Petersburg:US,America/Indiana/Tell_City:US,America/Indiana/Vevay:US,America/Indiana/Vincennes:US,America/Indiana/Winamac:US,America/Inuvik:CA,America/Iqaluit:CA,America/Jamaica:JM,America/Juneau:US,America/Kentucky/Louisville:US,America/Kentucky/Monticello:US,America/Kralendijk:BQ,America/La_Paz:BO,America/Lima:PE,America/Los_Angeles:US,America/Lower_Princes:SX,America/Maceio:BR,America/Managua:NI,America/Manaus:BR,America/Marigot:MF,America/Martinique:MQ,America/Matamoros:MX,America/Mazatlan:MX,America/Menominee:US,America/Merida:MX,America/Metlakatla:US,America/Mexico_City:MX,America/Miquelon:PM,America/Moncton:CA,America/Monterrey:MX,America/Montevideo:UY,America/Montserrat:MS,America/Nassau:BS,America/New_York:US,America/Nome:US,America/Noronha:BR,America/North_Dakota/Beulah:US,America/North_Dakota/Center:US,America/North_Dakota/New_Salem:US,America/Nuuk:GL,America/Ojinaga:MX,America/Panama:PA,America/Paramaribo:SR,America/Phoenix:US,America/Port-au-Prince:HT,America/Port_of_Spain:TT,America/Porto_Velho:BR,America/Puerto_Rico:PR,America/Punta_Arenas:CL,America/Rankin_Inlet:CA,America/Recife:BR,America/Regina:CA,America/Resolute:CA,America/Rio_Branco:BR,America/Santarem:BR,America/Santiago:CL,America/Santo_Domingo:DO,America/Sao_Paulo:BR,America/Scoresbysund:GL,America/Sitka:US,America/St_Barthelemy:BL,America/St_Johns:CA,America/St_Kitts:KN,America/St_Lucia:LC,America/St_Thomas:VI,America/St_Vincent:VC,America/Swift_Current:CA,America/Tegucigalpa:HN,America/Thule:GL,America/Tijuana:MX,America/Toronto:CA,America/Tortola:VG,America/Vancouver:CA,America/Whitehorse:CA,America/Winnipeg:CA,America/Yakutat:US,Antarctica/Macquarie:AU,Arctic/Longyearbyen:SJ,Asia/Aden:YE,Asia/Almaty:KZ,Asia/Amman:JO,Asia/Anadyr:RU,Asia/Aqtau:KZ,Asia/Aqtobe:KZ,Asia/Ashgabat:TM,Asia/Atyrau:KZ,Asia/Baghdad:IQ,Asia/Bahrain:BH,Asia/Baku:AZ,Asia/Bangkok:TH,Asia/Barnaul:RU,Asia/Beirut:LB,Asia/Bishkek:KG,Asia/Brunei:BN,Asia/Chita:RU,Asia/Colombo:LK,Asia/Damascus:SY,Asia/Dhaka:BD,Asia/Dili:TL,Asia/Dubai:AE,Asia/Dushanbe:TJ,Asia/Famagusta:CY,Asia/Gaza:PS,Asia/Hebron:PS,Asia/Ho_Chi_Minh:VN,Asia/Hong_Kong:HK,Asia/Hovd:MN,Asia/Irkutsk:RU,Asia/Jakarta:ID,Asia/Jayapura:ID,Asia/Jerusalem:IL,Asia/Kabul:AF,Asia/Kamchatka:RU,Asia/Karachi:PK,Asia/Kathmandu:NP,Asia/Khandyga:RU,Asia/Kolkata:IN,Asia/Krasnoyarsk:RU,Asia/Kuala_Lumpur:MY,Asia/Kuching:MY,Asia/Kuwait:KW,Asia/Macau:MO,Asia/Magadan:RU,Asia/Makassar:ID,Asia/Manila:PH,Asia/Muscat:OM,Asia/Nicosia:CY,Asia/Novokuznetsk:RU,Asia/Novosibirsk:RU,Asia/Omsk:RU,Asia/Oral:KZ,Asia/Phnom_Penh:KH,Asia/Pontianak:ID,Asia/Pyongyang:KP,Asia/Qatar:QA,Asia/Qostanay:KZ,Asia/Qyzylorda:KZ,Asia/Riyadh:SA,Asia/Sakhalin:RU,Asia/Samarkand:UZ,Asia/Seoul:KR,Asia/Shanghai:CN,Asia/Singapore:SG,Asia/Srednekolymsk:RU,Asia/Taipei:TW,Asia/Tashkent:UZ,Asia/Tbilisi:GE,Asia/Tehran:IR,Asia/Thimphu:BT,Asia/Tokyo:JP,Asia/Tomsk:RU,Asia/Ulaanbaatar:MN,Asia/Urumqi:CN,Asia/Ust-Nera:RU,Asia/Vientiane:LA,Asia/Vladivostok:RU,Asia/Yakutsk:RU,Asia/Yangon:MM,Asia/Yekaterinburg:RU,Asia/Yerevan:AM,Atlantic/Azores:PT,Atlantic/Bermuda:BM,Atlantic/Canary:ES,Atlantic/Cape_Verde:CV,Atlantic/Faroe:FO,Atlantic/Madeira:PT,Atlantic/Reykjavik:IS,Atlantic/St_Helena:SH,Atlantic/Stanley:FK,Australia/Adelaide:AU,Australia/Brisbane:AU,Australia/Broken_Hill:AU,Australia/Darwin:AU,Australia/Eucla:AU,Australia/Hobart:AU,Australia/Lindeman:AU,Australia/Lord_Howe:AU,Australia/Melbourne:AU,Australia/Perth:AU,Australia/Sydney:AU,Europe/Amsterdam:NL,Europe/Andorra:AD,Europe/Astrakhan:RU,Europe/Athens:GR,Europe/Belgrade:RS,Europe/Berlin:DE,Europe/Bratislava:SK,Europe/Brussels:BE,Europe/Bucharest:RO,Europe/Budapest:HU,Europe/Busingen:DE,Europe/Chisinau:MD,Europe/Copenhagen:DK,Europe/Dublin:IE,Europe/Gibraltar:GI,Europe/Guernsey:GG,Europe/Helsinki:FI,Europe/Isle_of_Man:IM,Europe/Istanbul:TR,Europe/Jersey:JE,Europe/Kaliningrad:RU,Europe/Kirov:RU,Europe/Kyiv:UA,Europe/Lisbon:PT,Europe/Ljubljana:SI,Europe/London:GB,Europe/Luxembourg:LU,Europe/Madrid:ES,Europe/Malta:MT,Europe/Mariehamn:AX,Europe/Minsk:BY,Europe/Monaco:MC,Europe/Moscow:RU,Europe/Oslo:NO,Europe/Paris:FR,Europe/Podgorica:ME,Europe/Prague:CZ,Europe/Riga:LV,Europe/Rome:IT,Europe/Samara:RU,Europe/San_Marino:SM,Europe/Sarajevo:BA,Europe/Saratov:RU,Europe/Simferopol:UA,Europe/Skopje:MK,Europe/Sofia:BG,Europe/Stockholm:SE,Europe/Tallinn:EE,Europe/Tirane:AL,Europe/Ulyanovsk:RU,Europe/Vaduz:LI,Europe/Vatican:VA,Europe/Vienna:AT,Europe/Vilnius:LT,Europe/Volgograd:RU,Europe/Warsaw:PL,Europe/Zagreb:HR,Europe/Zurich:CH,Indian/Antananarivo:MG,Indian/Chagos:IO,Indian/Christmas:CX,Indian/Cocos:CC,Indian/Comoro:KM,Indian/Mahe:SC,Indian/Maldives:MV,Indian/Mauritius:MU,Indian/Mayotte:YT,Indian/Reunion:RE,Pacific/Apia:WS,Pacific/Auckland:NZ,Pacific/Bougainville:PG,Pacific/Chatham:NZ,Pacific/Chuuk:FM,Pacific/Easter:CL,Pacific/Efate:VU,Pacific/Fakaofo:TK,Pacific/Fiji:FJ,Pacific/Funafuti:TV,Pacific/Galapagos:EC,Pacific/Gambier:PF,Pacific/Guadalcanal:SB,Pacific/Guam:GU,Pacific/Honolulu:US,Pacific/Kanton:KI,Pacific/Kiritimati:KI,Pacific/Kosrae:FM,Pacific/Kwajalein:MH,Pacific/Majuro:MH,Pacific/Marquesas:PF,Pacific/Nauru:NR,Pacific/Niue:NU,Pacific/Norfolk:NF,Pacific/Noumea:NC,Pacific/Pago_Pago:AS,Pacific/Palau:PW,Pacific/Pohnpei:FM,Pacific/Port_Moresby:PG,Pacific/Rarotonga:CK,Pacific/Saipan:MP,Pacific/Tahiti:PF,Pacific/Tarawa:KI,Pacific/Tongatapu:TO,Pacific/Wallis:WF');
+  function ccName(cc) {
+    try { return new Intl.DisplayNames([document.documentElement.lang || 'id'], { type: 'region' }).of(cc) || cc; } catch (e) { return cc; }
+  }
+  let ccList = null;
+  function ccOptions() {
+    if (!ccList) ccList = Object.keys(CC_DIAL).filter(function (c) { return /^[A-Z]{2}$/.test(c) && c !== '001'; })
+      .map(function (c) { return [c, ccName(c) + ' (+' + CC_DIAL[c] + ')']; })
+      .sort(function (a, b) { return a[1].localeCompare(b[1]); });
+    return ccList;
+  }
+  window.ccCardHtml = function () {
+    const cc = window.XNK_CC || 'ID', dl = CC_DIAL[cc] || '62';
+    return '<label class="label" for="set-cc">Negara (kode telepon)</label><select class="select" id="set-cc" onchange="window.setCcSel(this)">' +
+      ccOptions().map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cc ? ' selected' : '') + '>' + h(o[1]) + '</option>'; }).join('') +
+      '</select><p class="hint">' + (window.XNK_CCSET === 'auto' ? 'Diatur otomatis dari perangkat ini. ' : '') +
+      'Nomor lokal klien diberi kode +' + h(dl) + '. ' + 'Nomor negara lain: ketik + dan kode negaranya.' + '</p>';
+  };
+  window.setCcSel = function (el) {
+    const want = el.value, was = window.XNK_CC || 'ID';
+    el.disabled = true;
+    adminCall('setCoachCountry', want).then(function (r) {
+      el.disabled = false;
+      window.XNK_CCSET = 'manual'; window.XNK_CC = (r && r.cc) || want; window.XNK_DIAL = (r && r.dial) || CC_DIAL[want] || '62';
+      window.phoneFieldsFix();
+      window.showToast('Negara disimpan.');
+      if (window.updateUI) window.updateUI();
+    }).catch(function (err) {
+      el.disabled = false; el.value = was;
+      window.showToast(waitErr(err));
+    });
+  };
+  // Negara otomatis: sekali, dari zona waktu perangkat pemilik akun, bila belum pernah diatur. Indonesia dilewati.
+  let ccAutoDone = false;
+  window.ccAuto = function () {
+    if (ccAutoDone || window.XNK_CCSET) return;
+    if (window.isCoachRole && window.isCoachRole()) return;
+    let dz = '';
+    try { dz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    const cc = TZ_CC[dz];
+    if (!cc || cc === 'ID' || cc === (window.XNK_CC || 'ID') || !CC_DIAL[cc]) return;
+    ccAutoDone = true;
+    adminCall('setCoachCountry', cc, { auto: true }).then(function (r) {
+      if (!r || r.skipped) return;
+      window.XNK_CCSET = 'auto'; window.XNK_CC = r.cc || cc; window.XNK_DIAL = r.dial || CC_DIAL[cc];
+      window.phoneFieldsFix();
+      if (window.updateUI) window.updateUI();
+    }).catch(function () {});
+  };
+  window.ccDial = function (cc) { return CC_DIAL[cc] || ''; };
+  // Kolom nomor WA dengan awalan "+62": awalannya kode negara akun, dan bisa diketuk untuk memilih negara lain
+  // (Zan 18 Des). Pilihan per kolom disimpan di input.dataset.dial; phoneIn(input) memakainya.
+  window.phoneFieldsFix = function (root) {
+    const dl = window.XNK_DIAL || '62';
+    (root || document).querySelectorAll('.input-affix').forEach(function (w) {
+      const a = w.querySelector('.affix'), inp = w.querySelector('input[type=tel]');
+      if (!a || !inp) return;
+      if (!a.querySelector('.affix-t')) {
+        if (!/^\+\d+$/.test(a.textContent.trim())) return;
+        a.classList.add('affix-cc');
+        a.innerHTML = '<span class="affix-t"></span><select class="affix-sel" aria-label="Kode negara"></select>';
+        const sel = a.querySelector('.affix-sel');
+        const fill = function () {
+          if (sel.options.length) return;
+          sel.innerHTML = ccOptions().map(function (o) { return '<option value="' + o[0] + '">' + h(o[1]) + '</option>'; }).join('');
+          const cur = inp.dataset.cc || window.XNK_CC || 'ID';
+          sel.value = cur;
+        };
+        sel.addEventListener('pointerdown', fill);
+        sel.addEventListener('focus', fill);
+        sel.addEventListener('change', function () {
+          const d = CC_DIAL[sel.value] || dl;
+          inp.dataset.cc = sel.value;
+          if (d === (window.XNK_DIAL || '62')) { delete inp.dataset.dial; delete inp.dataset.cc; } else inp.dataset.dial = d;
+          phoneAffixPaint(w);
+          inp.focus();
+        });
+      }
+      if (!inp.dataset.ph0) inp.dataset.ph0 = inp.placeholder || '';
+      phoneAffixPaint(w);
+    });
+  };
+  function phoneAffixPaint(w) {
+    const dl = window.XNK_DIAL || '62', inp = w.querySelector('input[type=tel]'), t = w.querySelector('.affix-t');
+    const d = inp.dataset.dial || dl;
+    t.textContent = '+' + d;
+    inp.setAttribute('inputmode', d === '62' && dl === '62' ? 'numeric' : 'tel');
+    inp.placeholder = d === '62' ? inp.dataset.ph0 : '';
+  }
   // Portal di layar lebar (Saya → Tampilan).
   window.langDeskRow = function () {
     if (!langOn()) return '';
@@ -20873,4 +21024,104 @@ window.trDeep = function trDeep(v) {
   if (v && Object.getPrototypeOf(v) === Object.prototype) { const o = {}; for (const k in v) o[k] = trDeep(v[k]); return o; }
   return v;
 };
+  // ── Aplikasi Android: perbarui dari dalam aplikasi + unduhan berkas (2026-12-18, Zan) ─────────────────────────────────
+  // WebView (android/ WebActivity) memberi window.XNKApp (XnkUpdate: cek release app-latest, unduh APK, buka pemasang)
+  // dan window.XNKFiles (XnkFiles: bagikan / simpan). Tanpa jembatan itu (browser, TWA, aplikasi lama) kartu tidak tampil,
+  // kecuali di TWA klien: tautan unduh APK terbaru. Panel: Pengaturan → Akun; portal: Saya (di atas Keluar).
+  var APK_BASE = 'https://github.com/xnkzzxd/' + ['X', 'NK'].join('') + '/releases/download/app-latest/';
+  var au = { info: null, latest: 0, checked: 0, pct: -1, err: '', perm: false, install: false };
+  function auBridge() { try { return window.XNKApp && window.XNKApp.info && window.XNKApp.info() ? window.XNKApp : null; } catch (e) { return null; } }
+  function auInfo() {
+    if (au.info) return au.info;
+    var b = auBridge(); if (!b) return null;
+    try { au.info = JSON.parse(b.info()); } catch (e) { au.info = null; }
+    return au.info;
+  }
+  // TWA (aplikasi klien di Chrome): perujuk halaman pertama android-app://<paket>/. Hanya aplikasi hub klien ada di release.
+  var twaPkg = (function () {
+    try {
+      var m = /^android-app:\/\/([a-z0-9_.]+)/i.exec(document.referrer || '');
+      if (m) sessionStorage.setItem('xnk_twa', m[1]);
+      return sessionStorage.getItem('xnk_twa') || '';
+    } catch (e) { return ''; }
+  })();
+  var TWA_APK = { 'id.web.xnk.app': ['X', 'NK'].join('') + '-Android.apk' };
+
+  function auRedraw() {
+    var el = $('au-card'); if (el) el.outerHTML = window.appUpdHtml();
+    paintIcons();
+  }
+  window.xnkAppCb = function (o) {
+    o = o || {};
+    if (o.latest != null) { au.latest = Number(o.latest) || 0; au.checked = Date.now(); au.err = ''; }
+    if (o.pct != null) { au.pct = o.pct; au.err = ''; }
+    if (o.perm) { au.perm = true; au.pct = -1; }
+    if (o.install) { au.install = true; au.pct = -1; }
+    if (o.error) { au.err = o.pct != null || au.pct >= 0 ? 'Unduhan terputus. Coba lagi.' : 'Belum bisa cek versi. Coba lagi nanti.'; au.pct = -1; }
+    auRedraw();
+  };
+  function auCheck(force) {
+    var b = auBridge(); if (!b) return;
+    if (!force && au.checked && Date.now() - au.checked < 10 * 60000) return;
+    au.checked = Date.now();
+    try { b.check(); } catch (e) {}
+  }
+  window.appUpdGo = function () {
+    var b = auBridge(); if (!b || au.pct >= 0) return;
+    au.err = ''; au.install = false;
+    if (!au.perm) au.pct = 0;
+    au.perm = false;
+    try { b.update(); } catch (e) { au.pct = -1; au.err = 'Unduhan gagal. Coba lagi.'; }
+    auRedraw();
+  };
+
+  /** Kartu "Aplikasi Android". '' di luar aplikasi Android. */
+  window.appUpdHtml = function () {
+    var i = auInfo();
+    if (!i) {
+      var apk = TWA_APK[twaPkg];
+      if (!apk) return '';
+      return '<div class="card-flat" id="au-card" data-tidy-skip><div class="row-between"><div><p class="li-title">Aplikasi Android</p>' +
+        '<p class="li-sub">Unduh versi terbaru, lalu buka berkasnya untuk memasang.</p></div>' +
+        '<a class="btn btn-outline btn-sm" href="' + APK_BASE + apk + '" rel="noopener">' + icon('download') + ' Unduh</a></div></div>';
+    }
+    if (!i.apk) return '';
+    setTimeout(function () { auCheck(false); }, 0);
+    var newer = au.latest > (Number(i.code) || 0), sub, btn = '';
+    if (au.pct >= 0) sub = 'Mengunduh… ' + au.pct + '%';
+    else if (au.perm) sub = 'Izinkan "Pasang aplikasi tak dikenal" untuk aplikasi ini, lalu kembali dan ketuk Perbarui.';
+    else if (au.install) sub = 'Ketuk Perbarui / Pasang di layar Android.';
+    else if (au.err) sub = au.err;
+    else if (!au.latest) sub = 'Versi ' + (i.name || i.code) + ' · memeriksa…';
+    else sub = 'Versi ' + (i.name || i.code) + (newer ? ' · versi baru tersedia' : ' · sudah terbaru');
+    if (au.pct >= 0) btn = '<button type="button" class="btn btn-outline btn-sm" disabled><span class="spin" aria-hidden="true"></span> ' + au.pct + '%</button>';
+    else if (newer || au.perm || au.install || (au.err && au.latest)) btn = '<button type="button" class="btn ' + (newer ? 'btn-primary' : 'btn-outline') + ' btn-sm" onclick="window.appUpdGo()">' + icon('download') + ' Perbarui</button>';
+    else btn = '<button type="button" class="btn btn-outline btn-sm" onclick="window.appUpdCheck()">' + icon('refresh-cw') + ' Cek</button>';
+    return '<div class="card-flat" id="au-card" data-tidy-skip><div class="row-between"><div><p class="li-title">Aplikasi Android</p>' +
+      '<p class="li-sub" role="status" aria-live="polite">' + h(sub) + '</p></div>' + btn + '</div></div>';
+  };
+  window.appUpdCheck = function () { au.err = ''; au.latest = 0; auCheck(true); auRedraw(); };
+  // Kembali dari layar izin Android: cek lagi supaya tombol siap.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && au.perm && $('au-card')) auRedraw(); });
+
+  // ── Unduhan berkas di WebView: <a download href="blob:…"> tidak berbuat apa-apa di sana (laporan PDF, invoice,
+  // Excel, poster…). Dengan XNKFiles, klik seperti itu dikirim ke aplikasi, yang menyimpannya di Download / Galeri.
+  (function () {
+    var nf = function () { try { return window.XNKFiles && window.XNKFiles.ok() === '1' ? window.XNKFiles : null; } catch (e) { return null; } };
+    if (!nf()) return;
+    var MIME = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webm: 'video/webm', mp4: 'video/mp4', csv: 'text/csv', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+    var click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      var href = this.href || '', name = this.getAttribute('download');
+      if (name == null || !/^(blob|data):/.test(href) || !nf()) return click.apply(this, arguments);
+      name = name || 'berkas';
+      fetch(href).then(function (r) { return r.blob(); }).then(function (blob) {
+        return new Promise(function (ok, no) { var fr = new FileReader(); fr.onload = function () { ok({ blob: blob, d: String(fr.result).split(',')[1] || '' }); }; fr.onerror = no; fr.readAsDataURL(blob); });
+      }).then(function (x) {
+        var ext = (/\.([a-z0-9]+)$/i.exec(name) || [])[1] || '';
+        var type = MIME[ext.toLowerCase()] || x.blob.type || 'application/octet-stream';
+        if (nf().save(x.d, name, type) !== '1' && window.showToast) window.showToast('Gagal menyimpan berkas. Coba lagi.');
+      }).catch(function () { if (window.showToast) window.showToast('Gagal menyimpan berkas. Coba lagi.'); });
+    };
+  })();
 })();
