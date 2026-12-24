@@ -4994,6 +4994,7 @@
       member = window.members.find(m => String(m.id) === String(id));
     }
     if (!member) { window.showToast('Pilih klien dulu.'); if ($('sch-member')) $('sch-member').focus(); return; }
+    if (!window.isPublicView && window.pkHeldStop && window.pkHeldStop(member.id)) return;
     data.memberId = member.id; data.memberName = member.name; data.phone = member.phone;
     const isClient = window.isPublicView;
     if (isClient && !$('sch-coach-field').classList.contains('hide')) {
@@ -5376,7 +5377,7 @@
           return t ? '<div class="px-sec cp-sec"><h3>Indikator</h3><span>perkiraan, bukan diagnosis</span></div>' + t : '';
         }
         case 'progresFolds': { const lb = insLinksBody(); return lb ? foldHtml('Yang berkaitan dengan hasil', '12 minggu', lb, false) : ''; }
-        case 'progresMeasures': { const mb = insMeasuresBody(); return mb ? '<div class="px-sec cp-sec"><h3>Lingkar &amp; simetri</h3><span>' + h(INS_RANGE_OPTS.filter(o => o[0] === insRange.v)[0][1]) + '</span></div><div class="card cp-card-pad">' + mb + '</div>' : ''; }
+        case 'progresMeasures': return insMeasuresCard().replace('px-sec"', 'px-sec cp-sec"');
         case 'progresFitness': return insFitnessCard() || '';
         // Fase AC (Wave 3): Latihan panel punya penyaji sendiri (tanpa tombol bagikan; satu daftar kekuatan, satu kartu volume).
         case 'latihanHero': return cpLatWeekHtml();
@@ -6016,6 +6017,7 @@
   window.openRenewMember = function (id) {
     const m = window.members.find(x => String(x.id) === String(id));
     if (!m) { window.showToast('Data klien tidak ditemukan.'); return; }
+    if (window.pkHeldStop && window.pkHeldStop(m.id)) return;
     memberSheetMode(true);
     $('member-name').value = m.name || '';
     $('member-phone').value = String(m.phone || '').replace(/\D/g, '').replace(/^62/, '');
@@ -6103,6 +6105,7 @@
     }
     // 2026-12-18 (Zan): halaman publik coach (profil, tempat, paket, jam kosong) untuk dibagikan ke calon klien.
     if (window.pageUrl) html += '<button type="button" class="card-flat list-item interactive" id="coach-page" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.pageShareOpen()">' + icon('share-2') + '<span class="grow"><span class="li-title" style="display:block">Bagikan halaman saya</span><span class="li-sub truncate" style="display:block">' + h(String(window.pageUrl).replace(/^https:\/\//, '').replace(/\/$/, '')) + '</span></span>' + icon('chevron-right') + '</button>';
+    html += window.inviteRowHtml();   // D77: ajak coach lain
     if (window.posterOn !== false) html += '<button type="button" class="card-flat list-item interactive" id="coach-poster" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.posterOpen()">' + icon('image') + '<span class="grow"><span class="li-title" style="display:block">Buat poster</span><span class="li-sub">Promo paket, slot kosong, profil, testimoni, hasil coaching</span></span>' + icon('chevron-right') + '</button>';   // Fase AG
     if (!list.length) {
       html += emptyState('dumbbell', 'Belum ada coach', 'Tambahkan coach untuk mulai membagi sesi.');
@@ -6123,18 +6126,18 @@
     loadHub();
     if (ctab === 'ulasan' && window.rvReport) window.rvReport();
   }
+  const shareRow = (ic, title, sub, attr) => '<' + (attr.indexOf('href=') === 0 ? 'a ' : 'button type="button" ') + attr + ' class="card-flat list-item interactive" style="width:100%;text-align:left;text-decoration:none;color:inherit">' + icon(ic) +
+      '<span class="grow"><span class="li-title" style="display:block">' + title + '</span>' + (sub ? '<span class="li-sub truncate" style="display:block">' + sub + '</span>' : '') + '</span></' + (attr.indexOf('href=') === 0 ? 'a' : 'button') + '>';
   // Bagikan halaman saya: lembar kecil dengan Bagikan (bila HP punya lembar bagikan), WhatsApp, Salin link, Buka halaman.
   // Pesan WhatsApp dikirim coach sendiri lewat wa.me (tanpa API).
   window.pageShareOpen = function () {
     const url = String(window.pageUrl || ''); if (!url) return;
     const text = 'Lihat profil, paket, dan jam kosong saya, lalu booking di sini:';
-    const row = (ic, title, sub, attr) => '<' + (attr.indexOf('href=') === 0 ? 'a ' : 'button type="button" ') + attr + ' class="card-flat list-item interactive" style="width:100%;text-align:left;text-decoration:none;color:inherit">' + icon(ic) +
-      '<span class="grow"><span class="li-title" style="display:block">' + title + '</span>' + (sub ? '<span class="li-sub truncate" style="display:block">' + sub + '</span>' : '') + '</span></' + (attr.indexOf('href=') === 0 ? 'a' : 'button') + '>';
     let body = '<div class="stack" style="gap:8px">';
-    if (navigator.share) body += row('share-2', 'Bagikan…', 'Instagram, WhatsApp, dan aplikasi lain', 'onclick="window.pageShareGo()"');
-    else body += row('message-circle', 'Kirim lewat WhatsApp', 'Pilih kontak atau grup', 'href="https://wa.me/?text=' + h(encodeURIComponent(text + ' ' + url)) + '" target="_blank" rel="noopener"');
-    body += row('copy', 'Salin link', h(url.replace(/^https:\/\//, '').replace(/\/$/, '')), 'onclick="window.pageCopy()"');
-    body += row('external-link', 'Buka halaman', 'Lihat seperti calon klien', 'href="' + h(url) + '" target="_blank" rel="noopener"');
+    if (navigator.share) body += shareRow('share-2', 'Bagikan…', 'Instagram, WhatsApp, dan aplikasi lain', 'onclick="window.pageShareGo()"');
+    else body += shareRow('message-circle', 'Kirim lewat WhatsApp', 'Pilih kontak atau grup', 'href="https://wa.me/?text=' + h(encodeURIComponent(text + ' ' + url)) + '" target="_blank" rel="noopener"');
+    body += shareRow('copy', 'Salin link', h(url.replace(/^https:\/\//, '').replace(/\/$/, '')), 'onclick="window.pageCopy()"');
+    body += shareRow('external-link', 'Buka halaman', 'Lihat seperti calon klien', 'href="' + h(url) + '" target="_blank" rel="noopener"');
     body += '</div><p class="hint" style="margin-top:12px">Calon klien melihat profil, tempat, paket, dan jam kosong, lalu daftar dan booking sendiri.</p>';
     $('cpm-title').textContent = 'Halaman saya';
     setHTML('cpm-body', body);
@@ -6672,7 +6675,7 @@
   // onPick dipanggil sekali per gerakan yang dipilih: { id, n, x (item pustaka atau null), kind?, part? (gerakan buatan sendiri) }.
   function exSearchOpen(onPick, opts) {
     opts = opts || {};
-    Object.assign(exs, { onPick: onPick, ret: opts.ret || '', limit: EX_SHOW, extra: opts.extra || [], sel: [], hist: '', data: opts.data || null, creating: false, days: opts.days || null, onAdd: opts.onAdd || null });
+    Object.assign(exs, { onPick: onPick, ret: opts.ret || '', limit: EX_SHOW, extra: opts.extra || [], sel: [], hist: '', data: opts.data || null, creating: false, days: opts.days || null, onAdd: opts.onAdd || null, have: opts.have || {} });
     $('exs-title').textContent = opts.title || 'Tambah gerakan';
     $('exs-q').value = '';
     $('exs-part').value = ''; $('exs-equip').value = '';
@@ -6698,6 +6701,8 @@
   const exsKey = (id, n) => (id ? 'ex:' + exCanon(id) : 'nm:' + String(n || '').trim().toLowerCase());
   function exsHasHist(key) { return !!(exs.data && (exs.data.days || []).some(d => d.items.some(it => it.key === key))); }
   function exsRow(id, n, sub, x) {
+    // Gerakan yang sudah ada di latihan ini (exs.have, hanya dari logger): terlihat, tetapi tidak bisa dipilih lagi.
+    if (exs.have[exsKey(id, n)]) return '<div class="ex-li"><button type="button" class="ex-pick" disabled>' + exThumb({ exId: id, n: n }, 'ex-th', x) + '<span class="ex-t"><b>' + h(exCap(n)) + '</b><span>Sudah di latihan ini</span></span></button></div>';
     const key = exsKey(id, n), on = exs.sel.some(s => exsKey(s.id, s.n) === key), hist = exsHasHist(key);
     const th = exThumb({ exId: id, n: n }, 'ex-th', x);
     return '<div class="ex-li' + (on ? ' on' : '') + '"><button type="button" class="ex-pick" aria-pressed="' + on + '" data-id="' + h(id) + '" data-n="' + h(n) + '" onclick="window.exsToggle(this.dataset.id,this.dataset.n)">' + th +
@@ -6716,7 +6721,7 @@
       exRecent().concat(exs.extra).forEach(function (x) {
         if ((exItem(x.id) || {}).off) return;
         const k = exsKey(x.id, x.n);
-        if (!seen[k] && recent.length < 8) { seen[k] = true; recent.push(x); }
+        if (!seen[k] && !exs.have[k] && recent.length < 8) { seen[k] = true; recent.push(x); }
       });
       if (recent.length) html += '<p class="label exs-lbl">Gerakan terakhir</p>' + recent.map(function (r) { const x = r.id && exLib ? exLib.items.find(i => i.id === r.id) : null; return x ? exsRowLib(x) : exsRow(r.id || '', r.n, 'Gerakan sendiri', null); }).join('');
     }
@@ -7908,15 +7913,17 @@
       btn('trash-2', 'Buang latihan ini', 'Set yang dicentang tidak disimpan', 'window.closeModal();window.wlDiscard()', ' danger') + '</div>');
   };
   window.wlAddOpen = function () {
-    const extra = [];
+    const extra = [], have = {};
     wlProgramDays().forEach(d => d.items.forEach(it => extra.push({ id: it.exId || '', n: it.gerakan })));
-    exSearchOpen(function (item) { wlAddEntry(item.n, item.id, item.x, item.kind, item.part, item.target); }, { title: 'Tambah gerakan', extra: extra, data: wlRt.data });
+    wl.entries.forEach(e => { if (!e.skipped) have[exsKey(e.exId, e.gerakan)] = true; });   // yang dilewati boleh dipilih lagi
+    exSearchOpen(function (item) { wlAddEntry(item.n, item.id, item.x, item.kind, item.part, item.target); }, { title: 'Tambah gerakan', extra: extra, have: have, data: wlRt.data });
     if (!wlRt.data) wlEnsureData();
   };
   function wlAddEntry(name, exId, info, kind, part, target) {
     const e = { key: '', n: '', hari: '', exId: exId || '', gerakan: name, bodyPart: info ? info.b : (part || ''), target: info ? info.t : (target || ''), kind: kind || wlKindGuess(info, null), rest: '', ss: '', plan: null, last: null, sug: null, skipped: false, own: true, rpeOn: wlPrefs().rpe, catatan: '', had: false, sets: [] };
     e.key = wkKeyOf(e);
     const have = wl.entries.findIndex(x => x.key === e.key);
+    if (have !== -1 && wl.entries[have].skipped) { wl.entries[have].skipped = false; window.wlOpen(have); return; }
     if (have !== -1) { window.wlOpen(have); window.showToast('Gerakan itu sudah ada.'); return; }
     if (wl.entries.length >= 20) { window.showToast('Maksimal 20 gerakan sekali latihan.'); return; }
     const last = wlLastOf(e, wlRt.data, wl.date);
@@ -10078,16 +10085,21 @@
     (extra || []).forEach(x => t.push(x));
     return t.length ? '<div class="mtiles">' + t.join('') + '</div>' : '';
   }
+  // Lingkar & simetri (pemilik 24 Des): kartu angka besar kiri | kanan per pasangan, garis imbang
+  // (titik ke sisi yang lebih besar, ujung garis = beda 3 cm), lalu satu kartu ukuran tunggal.
   function insMeasuresBody() {
     const d = insD(); if (!d) return '';
-    const r = d.body.ranges[insRange.v].measures, rows = [];
-    Object.keys(d.body.labels || {}).forEach(function (k) {
-      const pm = d.body.labels[k];
-      if (k === 'berat' || k === 'pinggang' || !r[k]) return;
-      rows.push(insRow(pm.short, insNum(mOut(r[k].to, pm.unit)) + ' ' + mU(pm.unit), insSigned(r[k].delta, pm.unit)));
+    const r = d.body.ranges[insRange.v].measures, labels = d.body.labels || {}, seen = {}, num = v => insNum(mOut(v, 'cm'));
+    const pairs = (d.fitness.symmetry || []).map(function (s) {
+      const k = s.label.toLowerCase(); seen[k + 'Kanan'] = seen[k + 'Kiri'] = 1;
+      return '<div class="card sy-c"><div class="sy-h"><b>' + h(s.label) + '</b><span' + (s.flag ? ' class="warn"' : '') + '>' + (s.flag ? 'Beda ' + h(num(Math.abs(s.diff)) + ' ' + mU('cm')) : 'Seimbang') + '</span></div>' +
+        '<div class="sy-n"><div><small>Kiri</small><b>' + h(num(s.kiri)) + '</b></div><div><small>Kanan</small><b>' + h(num(s.kanan)) + '</b></div></div>' +
+        '<div class="sy-b" aria-hidden="true"><i' + (s.flag ? ' class="warn"' : '') + ' style="left:' + Math.round(50 + Math.max(-3, Math.min(3, s.diff)) / 3 * 50) + '%"></i></div></div>';
     });
-    (d.fitness.symmetry || []).forEach(function (s) { rows.push(insRow('Simetri ' + s.label.toLowerCase(), 'selisih ' + insNum(Math.abs(s.diff)) + ' cm', s.flag ? 'kanan–kiri belum seimbang' : 'seimbang', s.flag)); });
-    return rows.length ? '<div class="ins-list">' + rows.join('') + '</div>' : '';
+    const one = Object.keys(labels).filter(k => k !== 'berat' && k !== 'pinggang' && r[k] && !seen[k]).map(k =>
+      '<div><small>' + h(labels[k].short) + '</small><b>' + h(num(r[k].to)) + '</b><i>' + h(insSigned(r[k].delta, 'cm')) + '</i></div>');
+    if (!pairs.length && !one.length) return '';
+    return '<div class="sy">' + pairs.join('') + (one.length ? '<div class="card sy-c sy-one"><div class="sy-n">' + one.join('') + '</div></div>' : '') + '</div>';
   }
   function insLinksBody() {
     const d = insD(); if (!d || !d.links.enough) return '';
@@ -10098,15 +10110,8 @@
     }).join('') + '</ul><p class="li-sub">Berkaitan bukan berarti penyebab; ini pola dari data sendiri.</p>';
   }
   function insMeasuresCard() {
-    const d = insD(); if (!d) return '';
-    const r = d.body.ranges[insRange.v].measures, rows = [];
-    Object.keys(d.body.labels || {}).forEach(function (k) {
-      const pm = d.body.labels[k];
-      if (k === 'berat' || k === 'pinggang' || !r[k]) return;
-      rows.push(insRow(pm.short, insNum(mOut(r[k].to, pm.unit)) + ' ' + mU(pm.unit), insSigned(r[k].delta, pm.unit)));
-    });
-    (d.fitness.symmetry || []).forEach(function (s) { rows.push(insRow('Simetri ' + s.label.toLowerCase(), 'selisih ' + insNum(Math.abs(s.diff)) + ' cm', s.flag ? 'kanan–kiri belum seimbang' : 'seimbang', s.flag)); });
-    return rows.length ? insCard('Lingkar badan', INS_RANGE_OPTS.filter(o => o[0] === insRange.v)[0][1], '<div class="ins-list">' + rows.join('') + '</div>') : '';
+    const b = insMeasuresBody();
+    return b ? '<div class="px-sec"><h3>Lingkar &amp; simetri</h3><span>' + h(INS_RANGE_OPTS.filter(o => o[0] === insRange.v)[0][1]) + '</span></div>' + b : '';
   }
   function insFitnessCard() {
     const d = insD(); if (!d || !d.fitness.tests.length) return '';
@@ -14000,6 +14005,7 @@
         else if (w.what === 'pengingat' && window.nbOpenRmd) window.nbOpenRmd(w.id);
         else if (w.what === 'keuangan' && window.finGo) window.finGo();
         else if (w.what === 'paket' && window.ppOpen && window.adminPlan) window.ppOpen();   // pengingat bayar paket
+        else if (w.what === 'pilih' && window.pkOpen) { window.navigate('dashboard'); window.pkOpen(); }   // pilih klien yang tetap aktif
         else if (w.what === 'klien' && w.id && window.members.some(function (m) { return String(m.id) === w.id; })) { window.navigate('clients'); window.openProfile(w.id); }
         else window.navigate('dashboard');
       } catch (e) {}
@@ -15775,7 +15781,7 @@
     setHTML('cpm-body', group('Tambah', row('pr', 'list-plus', 'PR baru', '') + row('tes', 'timer', 'Tes kebugaran', '') + row('lewat', 'calendar-check', 'Latihan yang lewat', 'Catat latihan hari sebelumnya') + row('hevy', 'upload', 'Impor dari Hevy', 'File CSV dari aplikasi Hevy') + row('catatan', 'notebook-pen', 'Catatan privat', '')) +
       group('Kirim lewat WhatsApp', send) + group('Hubungi', reach) +
       group('Klien', row('ubah', 'pencil', 'Ubah data', 'Nama, nomor, paket, sisa sesi') + row('laporan', 'file-text', 'Laporan PDF', 'Rangkuman progres untuk klien') + (window.posterOn !== false ? row('poster', 'image', 'Poster kisah klien', 'Butuh izin klien di portal') : '') +
-        (window.lockMoreRow && (window.members || []).some(x => String(x.id) === cpmMember && Array.isArray(x.locks)) ? window.lockMoreRow() : '') + row('tahan', 'pause', 'Tahan klien', 'Cuti, sakit, atau berhenti') + row('hapus', 'trash-2', 'Hapus klien', '', true)));   // Fase AD: laporan, tahan
+        (window.lockMoreRow && (window.members || []).some(x => String(x.id) === cpmMember && Array.isArray(x.locks)) ? window.lockMoreRow() : '') + (window.holdByPlan(cpmMember) ? '' : row('tahan', 'pause', 'Tahan klien', 'Cuti, sakit, atau berhenti')) + row('hapus', 'trash-2', 'Hapus klien', '', true)));   // Fase AD: laporan, tahan
     openSheet('sheet-cp-more');
   };
   window.cpMoreGo = function (k) {
@@ -15892,7 +15898,7 @@
   window.holdHist = window.holdHist || {};
   window.myHold = window.myHold || null;
   const HOLD_JENIS = [['cuti', 'Cuti', 'plane'], ['sakit', 'Sakit', 'thermometer'], ['berhenti', 'Berhenti', 'pause']];
-  const HOLD_IC = { cuti: 'plane', sakit: 'thermometer', berhenti: 'pause' };
+  const HOLD_IC = { cuti: 'plane', sakit: 'thermometer', berhenti: 'pause', paket: 'lock' };
   const HD_DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'], HD_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   // Sama dengan _holdDay_ / _holdState_ / _holdLabel_ di Cuti.gs (untuk perubahan di layar sebelum server menjawab).
   function holdDay(iso) {
@@ -15903,6 +15909,7 @@
   function holdState(x, t) { if (x.status !== 'ok') return x.status; if (x.mulai > t) return 'rencana'; if (x.sampai && x.sampai < t) return 'lewat'; return 'aktif'; }
   function holdLabel(x, t) {
     const T = { cuti: 'Cuti', sakit: 'Sakit', berhenti: 'Nonaktif' }[x.jenis] || 'Ditahan', st = holdState(x, t);
+    if (x.jenis === 'paket') return 'Ditahan';
     if (x.jenis === 'berhenti') return st === 'rencana' ? 'Nonaktif mulai ' + holdDay(x.mulai) : 'Nonaktif';
     if (st === 'rencana') return T + ' mulai ' + holdDay(x.mulai);
     if (st === 'minta') return 'Minta ' + T.toLowerCase() + ' ' + holdDay(x.mulai) + (x.sampai ? ' – ' + holdDay(x.sampai) : '');
@@ -15913,6 +15920,8 @@
   function holdNow(id) { const t = wkToday(); return holdsOf(id).find(x => holdState(x, t) === 'aktif') || null; }
   function holdNext(id) { const t = wkToday(); return holdsOf(id).filter(x => holdState(x, t) === 'rencana').sort((a, b) => a.mulai < b.mulai ? -1 : 1)[0] || null; }
   window.holdOn = id => !!holdNow(id);
+  // Ditahan karena batas paket coach (T-3180, part 34): tidak bisa diakhiri dari sini, aktif lagi saat paket naik.
+  window.holdByPlan = id => holdsOf(id).some(x => x.jenis === 'paket' && holdState(x, wkToday()) === 'aktif');
   // Pil pendek untuk daftar Klien (nama tidak terpotong): "Cuti s/d 2 Des", "Sakit", "Nonaktif".
   function holdShort(x) {
     const T = { cuti: 'Cuti', sakit: 'Sakit', berhenti: 'Nonaktif' }[x.jenis] || 'Ditahan';
@@ -15943,6 +15952,10 @@
 
   // ── Halaman klien: pita di bawah kartu hitam, riwayat di Ringkasan ──
   window.holdBandHtml = function (id) {
+    if (window.holdByPlan(id)) {
+      return '<div class="hold-band" role="status" data-hold="paket"><span class="hb-ic" aria-hidden="true">' + icon('lock') + '</span><div class="grow" style="min-width:0"><b>Ditahan</b><span class="li-sub">Aktif lagi saat paket naik</span></div>' +
+        (window.isCoachRole && window.isCoachRole() ? '' : '<div class="hb-act"><button type="button" class="btn btn-secondary btn-sm" onclick="window.ppOpen()">Naik paket</button></div>') + '</div>';
+    }
     const x = holdNow(id) || holdNext(id);
     if (!x) return '';
     const t = wkToday(), st = holdState(x, t), stop = x.jenis === 'berhenti';
@@ -15958,16 +15971,16 @@
   };
   window.holdHistHtml = function (id) {
     const list = window.holdHist[String(id)];
-    const add = '<button type="button" class="btn btn-secondary btn-sm" onclick="window.openHoldSheet(\'' + h(id) + '\')">' + icon('pause') + 'Tahan klien</button>';
+    const add = window.holdByPlan(id) ? '' : '<button type="button" class="btn btn-secondary btn-sm" onclick="window.openHoldSheet(\'' + h(id) + '\')">' + icon('pause') + 'Tahan klien</button>';
     if (!list) return '<p class="li-sub">Riwayat dimuat bersama halaman klien.</p>' + add;
     if (!list.length) return '<p class="li-sub">Belum pernah cuti, sakit, atau nonaktif.</p>' + add;
     return '<div class="list">' + list.slice(0, 12).map(function (x) {
-      const range = holdDay(x.mulai) + (x.sampai ? ' – ' + holdDay(x.sampai) : x.jenis === 'berhenti' ? '' : ' – belum ditentukan');
+      const range = holdDay(x.mulai) + (x.sampai ? ' – ' + holdDay(x.sampai) : x.jenis === 'berhenti' || x.jenis === 'paket' ? '' : ' – belum ditentukan');
       const tag = x.status === 'minta' ? 'menunggu' : x.status === 'tolak' ? 'ditolak' : x.state === 'aktif' ? 'sekarang' : x.state === 'rencana' ? 'nanti' : '';
       return '<div class="list-item" style="min-height:56px;gap:10px"><span class="hb-ic sm" aria-hidden="true">' + icon(HOLD_IC[x.jenis] || 'pause') + '</span><div class="grow" style="min-width:0">' +
-        '<p class="li-title">' + h({ cuti: 'Cuti', sakit: 'Sakit', berhenti: 'Nonaktif' }[x.jenis] || x.jenis) + (tag ? ' <span class="pill soft">' + h(tag) + '</span>' : '') + (x.by === 'klien' ? ' <span class="pill soft">diminta klien</span>' : '') + '</p>' +
+        '<p class="li-title">' + h({ cuti: 'Cuti', sakit: 'Sakit', berhenti: 'Nonaktif', paket: 'Batas paket' }[x.jenis] || x.jenis) + (tag ? ' <span class="pill soft">' + h(tag) + '</span>' : '') + (x.by === 'klien' ? ' <span class="pill soft">diminta klien</span>' : '') + '</p>' +
         '<p class="li-sub">' + h(range) + (x.cancelled ? ' · ' + x.cancelled + ' sesi dibatalkan' : '') + '</p>' + (x.note ? '<p class="li-sub">' + h(x.note) + '</p>' : '') + '</div>' +
-        (x.status === 'ok' ? '<button type="button" class="icon-btn plain" aria-label="Hapus catatan cuti ' + h(range) + '" onclick="window.holdDelete(\'' + h(x.id) + '\')">' + icon('trash-2') + '</button>' : '') + '</div>';
+        (x.status === 'ok' && x.jenis !== 'paket' ? '<button type="button" class="icon-btn plain" aria-label="Hapus catatan cuti ' + h(range) + '" onclick="window.holdDelete(\'' + h(x.id) + '\')">' + icon('trash-2') + '</button>' : '') + '</div>';
     }).join('') + '</div>' + add;
   };
   window.holdHistCount = function (id) { const l = window.holdHist[String(id)]; return l && l.length ? l.length + ' catatan' : ''; };
@@ -17345,6 +17358,7 @@
         (offPro.length ? '<p class="plan-cap">Ada di Pro</p>' + chips(offPro) : '') +
         (offStudio.length ? '<p class="plan-cap">Ada di Studio</p>' + chips(offStudio) : '') + '</details>' : '') +
       (!off.length ? '<p class="plan-cap">Semua fitur termasuk</p>' : '') +
+      (window.pkBtnHtml ? window.pkBtnHtml() : '') +   // T-3180: paket turun, pilih klien yang tetap aktif
       (window.ppCardHtml ? window.ppCardHtml(link) :   // T-3176: bayar dari panel (part 34)
         link && (off.length || cl.max) ? '<a class="btn btn-primary btn-block plan-up" href="' + h(link) + '" target="_blank" rel="noopener">' + icon('message-circle') + ' Naik paket via WhatsApp</a>' : '') +
       '<p class="plan-foot">' + icon('info') + 'Klien cuti tidak dihitung</p></div>';
@@ -19973,12 +19987,6 @@
     ppInfoLoad(v).then(function () { ppDraw(); });
   };
   window.ppCodeClear = function () { pp.code = ''; pp.codeBusy = true; ppDraw(); ppInfoLoad('').then(function () { ppDraw(); }); };
-  window.ppInviteCopy = function () {
-    const l = pp.info && pp.info.invite && pp.info.invite.link;
-    if (!l) return;
-    try { navigator.clipboard.writeText(l).then(function () { window.showToast('Tautan disalin'); }, function () { window.showToast(l); }); } catch (e) { window.showToast(l); }
-  };
-
   function ppDraw() {
     const body = $('pp-body'), foot = $('pp-foot');
     if (!body) return;
@@ -20006,8 +20014,41 @@
   function ppInviteHtml() {
     const v = pp.info && pp.info.invite;
     if (!v) return '';
-    return '<button type="button" class="pp-invite" onclick="window.ppInviteCopy()">' + icon('user-plus') + '<span><b>Ajak coach</b><span>Dapat 1 bulan gratis per coach yang bayar' + (v.invited ? ' · ' + v.invited + ' diajak' : '') + '</span></span>' + icon('copy') + '</button>';
+    window.hqInvite = v;
+    return '<button type="button" class="pp-invite" onclick="window.inviteOpen()">' + icon('user-plus') + '<span><b>Ajak coach</b><span>' + h(inviteSub(v)) + '</span></span>' + icon('chevron-right') + '</button>';
   }
+
+  // D77: ajak coach lain. window.hqInvite = {link, invited, paid, free, reward} dari getHqInfo; reward 'bill' = tagihan mundur
+  // sebulan, 'pro' = sebulan Pro (tanpa paket berbayar), '' = tidak ada hadiah (lifetime), jadi tidak dijanjikan.
+  function inviteSub(v) {
+    return v.reward === '' ? 'Bagikan link daftar' : v.reward === 'pro' ? '1 bulan Pro gratis per coach yang bayar' : '1 bulan gratis per coach yang bayar';
+  }
+  window.inviteRowHtml = function () {
+    const v = window.hqInvite;
+    if (!v || !v.link || (window.isCoachRole && window.isCoachRole())) return '';
+    return '<button type="button" class="card-flat list-item interactive" id="coach-invite" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.inviteOpen()">' + icon('user-plus') + '<span class="grow"><span class="li-title" style="display:block">Ajak coach</span><span class="li-sub">' + h(inviteSub(v)) + '</span></span>' + icon('chevron-right') + '</button>';
+  };
+  const INVITE_TEXT = 'Saya pakai XNK Coach untuk jadwal, program, dan booking klien. Coba gratis 14 hari di sini:';
+  window.inviteOpen = function () {
+    const v = window.hqInvite;
+    if (!v || !v.link) return;
+    let body = '<div class="stack" style="gap:8px">';
+    if (v.invited) body += '<div class="cells-inv">' + [[v.invited, 'Diajak'], [v.paid, 'Bayar']].concat(v.reward === '' && !v.free ? [] : [[v.free, 'Bulan gratis']]).map(function (x) { return '<div><b class="num">' + (Number(x[0]) || 0) + '</b><span>' + x[1] + '</span></div>'; }).join('') + '</div>';
+    if (navigator.share) body += shareRow('share-2', 'Bagikan…', 'Instagram, WhatsApp, dan aplikasi lain', 'onclick="window.inviteGo()"');
+    else body += shareRow('message-circle', 'Kirim lewat WhatsApp', 'Pilih kontak atau grup', 'href="https://wa.me/?text=' + h(encodeURIComponent(INVITE_TEXT + ' ' + v.link)) + '" target="_blank" rel="noopener"');
+    body += shareRow('copy', 'Salin link', h(v.link.replace(/^https:\/\//, '')), 'onclick="window.inviteCopy()"') + '</div>';
+    $('cpm-title').textContent = 'Ajak coach';
+    setHTML('cpm-body', body);
+    paintIcons();
+    openSheet('sheet-cp-more');
+  };
+  window.inviteGo = function () {
+    navigator.share({ title: 'Ajak coach', text: INVITE_TEXT, url: window.hqInvite.link }).catch(function () {});
+  };
+  window.inviteCopy = function () {
+    const l = window.hqInvite.link;
+    try { navigator.clipboard.writeText(l).then(function () { window.closeModal(); window.showToast('Link disalin.'); }, function () { window.showToast(l); }); } catch (e) { window.showToast(l); }
+  };
 
   function ppDrawPick(body, foot) {
     const d = pp.data, r = d.req, cur = (window.adminPlan || {}).tier;
@@ -20116,9 +20157,12 @@
   function pbToday() { return tzDay(); }
   function pbDays(d) { return Math.round((Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') - Date.parse(pbToday() + 'T00:00:00Z')) / 864e5); }
   function pbWhen(n) { return n === 0 ? 'hari ini' : n === 1 ? 'besok' : n + ' hari lagi'; }
-  function pbState() {
+  function planBandState() {
     const p = window.adminPlan;
     if (!p) return null;
+    const k = pkState();
+    if (k) return { key: 'pilih|' + k.until, daily: true, ic: 'users', act: 'Pilih', go: 'window.pkOpen()', t: 'Pilih ' + k.max + ' klien · ' + pkLeft(k),
+      s: 'Paket ' + (p.name || p.tier) + ' untuk ' + k.max + ' klien aktif. Tidak memilih = dipilih otomatis.' };
     const name = p.name || 'Anda';
     if (p.trialUntil) {
       const n = pbDays(p.trialUntil);
@@ -20145,17 +20189,86 @@
   window.planBandDraw = function () {
     const el = $('pb-band');
     if (!el) return;
-    const st = ui.mode === 'admin' && !window.isReadonly && !(window.isCoachRole && window.isCoachRole()) ? pbState() : null;
+    const st = ui.mode === 'admin' && !window.isReadonly && !(window.isCoachRole && window.isCoachRole()) ? planBandState() : null;
     const waiting = pp.data && pp.data.req && pp.data.req.status === 'menunggu';
     if (!st || waiting || _lsGet('xnk_pb_x') === pbClosedKey(st)) { el.classList.add('hide'); setHTML(el, ''); return; }
     if (!pp.data && !pp.loading) setTimeout(function () { window.ppLoad().catch(function () {}); }, 0);   // bukti menunggu? lalu gambar ulang
     setHTML(el, '<span class="ro-ic" aria-hidden="true">' + icon(st.ic) + '</span><b class="pb-t" title="' + h(st.s) + '">' + h(st.t) + '</b>' +
-      '<button type="button" class="btn btn-primary btn-sm pb-act" id="pb-pay" onclick="window.ppOpen()">Bayar</button>' +
+      '<button type="button" class="btn btn-primary btn-sm pb-act" id="pb-pay" onclick="' + (st.go || 'window.ppOpen()') + '">' + (st.act || 'Bayar') + '</button>' +
       '<button type="button" class="icon-btn plain" aria-label="Tutup" onclick="window.planBandClose()">' + icon('x') + '</button>');
     el.classList.remove('hide');
     paintIcons();
   };
-  window.planBandClose = function () { const st = pbState(); if (st) _lsSet('xnk_pb_x', pbClosedKey(st)); window.planBandDraw(); };
+  window.planBandClose = function () { const st = planBandState(); if (st) _lsSet('xnk_pb_x', pbClosedKey(st)); window.planBandDraw(); };
+  // ── T-3180 (D74): pilih klien yang tetap aktif saat paket turun (server: src/PilihKlien.gs) ─────────────────────────
+  // window.adminPlan.pick = {max, until, list: [id, paling baru aktif dulu]}. Pita → #sheet-pk (prefix pk-). Pilihan final
+  // sampai paket naik; tidak memilih dalam 3 hari = server menyimpan urutan yang sama dengan yang sudah dicentang di sini.
+  const pk = { on: [] };
+  function pkState() {
+    const k = (window.adminPlan || {}).pick;
+    return k && k.max && Array.isArray(k.list) && k.list.length > k.max && !(window.isCoachRole && window.isCoachRole()) ? k : null;
+  }
+  function pkLeft(k) { const n = pbDays(k.until); return n > 0 ? 'sisa ' + (n + 1) + ' hari' : 'hari terakhir'; }
+  function pkMember(id) { return (window.members || []).find(function (m) { return String(m.id) === String(id); }) || { id: id, name: 'Klien' }; }
+  window.pkBtnHtml = function () {   // kartu "Paket Anda" (part 26)
+    const k = pkState();
+    return k ? '<button type="button" class="btn btn-secondary btn-block" id="pk-card" onclick="window.pkOpen()">' + icon('users') + ' Pilih ' + k.max + ' klien · ' + h(pkLeft(k)) + '</button>' : '';
+  };
+  window.pkOpen = function () {
+    const k = pkState();
+    if (!k) return;
+    pk.on = k.list.slice(0, k.max);
+    pkDraw();
+    window.openSheet('sheet-pk');
+  };
+  window.pkTap = function (id) {
+    const k = pkState(), i = pk.on.indexOf(id);
+    if (!k) return;
+    if (i === -1 && pk.on.length >= k.max) { window.showToast('Lepas satu klien dulu.'); return; }
+    if (i === -1) pk.on.push(id); else pk.on.splice(i, 1);
+    pkDraw();
+    const b = document.querySelector('#pk-body [data-pk="' + CSS.escape(id) + '"]');
+    if (b) b.focus({ preventScroll: true });
+  };
+  function pkDraw() {
+    const k = pkState(), body = $('pk-body');
+    if (!k || !body) return;
+    const next = nextSessions();
+    $('pk-title').textContent = 'Pilih ' + k.max + ' klien';
+    setHTML(body, '<div class="pk-top"><b class="num">' + pk.on.length + ' dari ' + k.max + ' dipilih</b><span>' + h(pkLeft(k)) + '</span>' + tipBtn('pk-tip', 'pilih klien') + '</div>' +
+      tipText('pk-tip', 'Klien lain ditahan: data dan sesi yang sudah terjadwal tetap ada, tanpa booking baru. Mereka aktif lagi saat paket naik. Lewat ' + h(ppDay(k.until)) + ', klien yang paling baru aktif dipilih otomatis.') +
+      '<div class="pp-tiers">' + k.list.map(function (id) {
+        const m = pkMember(id), on = pk.on.indexOf(id) !== -1, total = Number(m.totalSessions) || 0, nx = next[String(id)] ? new Date(next[String(id)]) : null;
+        return '<button type="button" class="pp-tier pk-row" data-pk="' + h(id) + '" aria-pressed="' + on + '" onclick="window.pkTap(this.getAttribute(\'data-pk\'))">' + avatar(m.photo, m.name) +
+          '<span class="pp-tier-main"><b class="truncate">' + h(m.name) + '</b><span>' + h(nx ? fmtShort(nx) + ' · ' + fmtTime(nx) : 'Belum ada jadwal') + '</span></span>' +
+          '<span class="pk-left num">' + (total ? remainingOf(m) + '/' + total : '∞') + '</span>' + icon(on ? 'circle-check' : 'circle', 'class="pp-tick"') + '</button>';
+      }).join('') + '</div>');
+    setHTML($('pk-foot'), '<div class="pp-foot2 pk-foot2"><button type="button" class="btn btn-secondary" onclick="window.ppOpen()">Naik paket</button>' +
+      '<button type="button" class="btn btn-primary" id="pk-save"' + (pk.on.length === k.max ? '' : ' disabled') + ' onclick="window.pkSave()">Simpan</button></div>');
+    paintIcons();
+  }
+  window.pkSave = function () {
+    const k = pkState();
+    if (!k || pk.on.length !== k.max) return;
+    const keep = pk.on.slice(), rest = k.list.filter(function (id) { return keep.indexOf(id) === -1; });
+    window.showConfirmModal('<b>' + keep.map(function (id) { return h(pkMember(id).name); }).join(', ') + '</b> tetap aktif. ' + rest.length + ' klien lain ditahan. Tidak bisa diubah sampai paket naik.', function () {
+      const was = { plan: window.adminPlan, holds: (window.holds || []).slice() }, t = wkToday();
+      const plan = Object.assign({}, was.plan, { clients: Object.assign({}, was.plan.clients, { used: keep.length }) });
+      delete plan.pick;
+      window.holds = was.holds.concat(rest.map(function (id) { return { id: 'paket-' + id, memberId: String(id), jenis: 'paket', mulai: t, sampai: '', status: 'ok', by: 'coach', state: 'aktif', label: 'Ditahan' }; }));
+      window.setAdminPlan(plan);
+      window.updateUI();
+      optimistic({ q: { mode: 'admin', fn: 'savePlanPick', args: [keep] }, sheet: true, label: 'Pilih klien', ok: 'Tersimpan.',
+        then: function () { window.loadAllData(); },
+        undo: function () { window.holds = was.holds; window.setAdminPlan(was.plan); window.updateUI(); } });
+    }, { title: 'Simpan pilihan?', confirmText: 'Simpan', icon: 'users' });
+  };
+  /** true (dan beri tahu) bila klien ini ditahan karena batas paket: tanpa booking baru dan tanpa perpanjang. */
+  window.pkHeldStop = function (id) {
+    if (!window.holdByPlan || !window.holdByPlan(id)) return false;
+    window.showToast('Klien ditahan. Naikkan paket dulu.');
+    return true;
+  };
   // Banner dari XNK HQ di atas panel (hanya pemilik akun; satu pesan; bisa ditutup per pesan). Dimuat setelah paket coach
   // diketahui, paling sering tiap 10 menit; jawabannya kecil dan disimpan server 2 menit.
   const hqBn = { at: 0, busy: false };
@@ -20173,7 +20286,12 @@
     if (hqBn.busy || Date.now() - hqBn.at < 10 * 60e3 || ui.mode !== 'admin') return;
     if (window.isCoachRole && window.isCoachRole()) return;
     hqBn.busy = true;
-    adminCall('getHqInfo', {}).then(function (i) { hqBn.busy = false; hqBn.at = Date.now(); hqBannerDraw(i && i.on ? i.banner : null); },
+    adminCall('getHqInfo', {}).then(function (i) { 
+      hqBn.busy = false; hqBn.at = Date.now(); hqBannerDraw(i && i.on ? i.banner : null);
+      const had = JSON.stringify(window.hqInvite || null);
+      window.hqInvite = (i && i.on && i.invite) || null;
+      if (had !== JSON.stringify(window.hqInvite) && window.updateCoachUI) window.updateCoachUI();
+    },
       function () { hqBn.busy = false; hqBn.at = Date.now(); });
   };
   // ── Keuangan Gelombang 3: klien bayar dari portal ────────────────────────────────────────────────────────────────
@@ -21812,6 +21930,12 @@ window.trDeep = function trDeep(v) {
     if (pf.mode !== 'own' && pbDirty()) window.showToast('Draf disimpan di perangkat ini.');
     window.closeModal();
   };
+  // Program yang disimpan coach tidak lagi otomatis (server mengosongkan Sumber): status di halaman klien ikut berubah.
+  function pbCoachOwned(id, n) {
+    const g = pgAdminGen[id]; if (!g || g.error) return;
+    pgAdminGen[id] = Object.assign({}, g, { isAuto: false, hasCoachProgram: n > 0 });
+    window.ccPatch(id, { programGen: pgAdminGen[id] });
+  }
   // programSetAdmin juga menulis ke salinan halaman klien (xnk_client_cache).
   window.programSave = function (e) {
     if (e) e.preventDefault();
@@ -21829,7 +21953,7 @@ window.trDeep = function trDeep(v) {
     // Menunggu jawaban dengan sengaja: server merapikan hari & gerakan (tebakan rep, Exercise ID) sebelum program bisa digambar.
     const id = progMember, sent = pbSnap();
     adminCall('saveMemberProgram', id, days).then(function (d) {
-      done(); window.programSetAdmin(id, d);
+      done(); pbCoachOwned(id, d.days.length); window.programSetAdmin(id, d);
       const same = progMember === id && pbSnap() === sent;
       if (same || progMember !== id) _lsSet(PB_DRAFT + id, null);
       if (!same) return;
@@ -21847,7 +21971,7 @@ window.trDeep = function trDeep(v) {
       ui.sheetReturn = ''; window.closeModal();
       window.programSetAdmin(id, Object.assign({}, old && !old.error ? old : {}, { days: [], text: '' }));
       optimistic({ q: { mode: 'admin', fn: 'saveMemberProgram', args: [id, []] }, ok: 'Program dihapus.', label: 'Hapus program',
-        then: function (d) { if (d && !d.error) window.programSetAdmin(id, d); },
+        then: function (d) { if (d && !d.error) { pbCoachOwned(id, 0); window.programSetAdmin(id, d); } },
         undo: function () { window.programSetAdmin(id, old); } });
     }, { title: 'Hapus program?', confirmText: 'Hapus', variant: 'danger' });
   };
@@ -22225,7 +22349,7 @@ window.trDeep = function trDeep(v) {
     const done = busy($('pbs-go'), 'Menyimpan…');
     // Menunggu: jawaban server adalah program klien penerima.
     adminCall('saveMemberProgram', id, pfOut(pbNoLoad(pf.days))).then(function (d) {
-      done(); window.programSetAdmin(id, d); _lsSet(PB_DRAFT + id, null);
+      done(); pbCoachOwned(id, d.days.length); window.programSetAdmin(id, d); _lsSet(PB_DRAFT + id, null);
       pbBack(); window.showToast('Program disalin ke ' + pbFirst(id) + '.');
     }).catch(function (err) { done(); $('pbs-err').textContent = waitErr(err); });
   };
