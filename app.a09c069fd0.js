@@ -989,7 +989,7 @@
     if (v === 'ok' || (v && Date.now() < Number(v))) return;
     clearTimeout(a2hsTimer);
     a2hsTimer = setTimeout(function () {
-      if (ui.a2hsShown || ui.guideOn || ui.sheetOn || ui.wlOn) return;
+      if (ui.a2hsShown || ui.guideOn || ui.tourOn || ui.sheetOn || ui.wlOn) return;
       ui.a2hsShown = true;
       const el = $('a2hs');
       if (el) { el.classList.remove('hide'); paintIcons(); }
@@ -1391,13 +1391,13 @@
   // [id, ikon, judul, kelompok, kata cari]. Kelompok = jarak di daftar (ala macOS), tanpa judul kelompok.
   const SET_SECTIONS = [
     ['tampilan', 'sun-moon', 'Tampilan', 0, 'tema gelap terang fitur klien bahasa mata uang'],
-    ['akun', 'user-round', 'Akun', 0, 'keluar unduh data langganan paket coach aplikasi pasang perbarui android versi'],
+    ['akun', 'user-round', 'Akun', 0, 'keluar unduh data langganan paket coach aplikasi pasang perbarui android versi bantuan chat tanya'],
     ['keamanan', 'lock', 'Keamanan', 0, 'pin sandi login sesi kunci'],
     ['paket', 'package', 'Paket & Harga', 1, 'harga kategori urutan'],
     ['jam', 'calendar-clock', 'Jam Operasional', 1, 'jam buka tutup hari istirahat libur'],
     ['keuangan', 'wallet', 'Keuangan', 1, 'tagihan pembayaran pengeluaran kategori bagi hasil'],
     ['latihan', 'dumbbell', 'Latihan & Alat', 1, 'alat gerakan katalog alias template'],
-    ['pengingat', 'bell', 'Pengingat Klien', 2, 'whatsapp wa pesan jam trigger'],
+    ['pengingat', 'bell', 'Pengingat Klien', 2, 'whatsapp wa pesan jam'],
     ['notifikasi', 'send', 'Notifikasi', 2, 'email push']
   ];
   const SET_DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -1526,15 +1526,14 @@
     keuangan: function () { return finSettingsHtml(); },
     latihan: function () { return exAliasHtml(); },
     akun: function () {
-      return (window.planCardHtml ? window.planCardHtml() : '') + (window.pasangCardHtml ? window.pasangCardHtml() : '') + (window.appUpdHtml ? window.appUpdHtml() : '') +
-        (window.iosCanInstall() ? '<div class="card-flat" data-tidy-skip><div class="row-between"><p class="li-title">Pasang di iPhone</p><button type="button" class="btn btn-outline btn-sm" onclick="window.iosInstall()">' + icon('square-plus') + ' Cara pasang</button></div></div>' : '') + (window.unduhCardHtml ? window.unduhCardHtml() : '') + '<div class="card-flat"><div class="row-between"><p class="li-title">Keluar dari perangkat ini</p>' +
+      return (window.planCardHtml ? window.planCardHtml() : '') + window.helpCardHtml() + (window.pasangCardHtml ? window.pasangCardHtml() : '') + (window.appUpdHtml ? window.appUpdHtml() : '') +
+        (window.iosCanInstall() ? '<div class="card-flat" data-tidy-skip><div class="row-between"><p class="li-title">Pasang di iPhone</p><button type="button" class="btn btn-outline btn-sm" onclick="window.iosInstall()">' + icon('square-plus') + ' Cara pasang</button></div></div>' : '') + (window.unduhCardHtml ? window.unduhCardHtml() : '') + (window.tourCardHtml ? window.tourCardHtml() : '') + '<div class="card-flat"><div class="row-between"><p class="li-title">Keluar dari perangkat ini</p>' +
         '<button type="button" class="btn btn-outline btn-sm" onclick="window.logoutCurrent()">' + icon('log-out') + ' Keluar</button></div></div>';
     },
     paket: function () { return '<div class="stack" id="pkg-root">' + pkgHtml() + '</div>'; },
     pengingat: function () {
       const r = setState.data.reminder || { enabled: false, tplSleep: '', jobs: {} };
-      let html = '<div class="card-flat stack">' + setToggleCard('rmdEnabled', 'Pengingat otomatis', 'Ringkasan ke coach: booking, PR, makan, dan tidur', r.enabled) +
-        '<div class="stack" id="rmd-status">' + rmdStatusHtml() + '</div></div>';
+      let html = '<div class="card-flat stack">' + setToggleCard('rmdEnabled', 'Pengingat otomatis', 'Ringkasan ke coach: booking, PR, makan, dan tidur', r.enabled) + '</div>';
       html += '<div class="group-label"><span>Pesan ke klien</span></div><div class="set-group set-jobs">';
       SET_RMD_JOBS.forEach(function (j) {
         const job = (r.jobs && r.jobs[j.id]) || { enabled: false, hour: '', defaultHour: '' };
@@ -1614,15 +1613,6 @@
     rmdPreviewTimers[m[1]] = setTimeout(function () { rmdPreview(m[1]); }, 350);
   }
 
-  function rmdStatusHtml() {
-    const s = setState.status;
-    if (!s) return '<span class="li-sub">Memuat status…</span>';
-    const last = s.lastTickAt ? ' · tick terakhir ' + fmtShort(new Date(s.lastTickAt)) : '';
-    let html = '<div class="row-between"><span class="li-sub"><span class="status-dot ' + (s.triggerInstalled ? 'ok' : 'warn') + '"></span> ' +
-      h(s.triggerInstalled ? 'Trigger terpasang' + last : 'Trigger belum terpasang') + '</span>' +
-      '<button type="button" class="btn btn-outline btn-sm" onclick="window.settingsInstallTrigger(this)">' + (s.triggerInstalled ? 'Pasang ulang' : 'Pasang') + '</button></div>';
-    return html;
-  }
   function rmdLogHtml() {
     if (!setState.log) return '<span class="li-sub">Memuat riwayat…</span>';
     if (!setState.log.length) return '<span class="li-sub">Belum ada riwayat.</span>';
@@ -2063,7 +2053,6 @@
       if (!isPhone() && !setState.open) setState.open = SET_SECTIONS[0][0];
       refreshSettingsNav();
       if (setState.open && !editing) renderSettingsSection(setState.open);
-      pre.status.then(applyRmdStatus).catch(function () {});
       if (!pkgState.data) pre.pkg.then(function (d) { if (d && !pkgState.data) { pkgState.data = d; pkgState.at = Date.now(); pkgRefreshView(); } });
     }).catch(function (err) {
       setState.built = false;
@@ -2078,31 +2067,16 @@
     const pick = function (k) { return all.then(function (r) { const v = r && r[k]; if (!v || v.error) throw new Error((v && v.error) || 'Tidak ada jawaban.'); return v; }); };
     const p = {
       settings: pick('settings'),
-      status: pick('status'),
       pkg: pick('packages').catch(function (err) { window.showToast('Gagal memuat paket: ' + window.authMessage(err)); return null; })
     };
     p.settings.catch(function () {});   // kesalahan ditangani saat halaman dibuka
-    p.status.catch(function () {});
     setState.pre = p;
     return p;
   }
   window.settingsPrefetch = function () { if (window.isCoachRole()) return; if (!setState.built && !setState.pre) settingsPrefetch(); };
-  function applyRmdStatus(s) {
-    setState.status = s;
-    const el = $('rmd-status'); if (el) el.innerHTML = rmdStatusHtml();
-    refreshSettingsNav();
-  }
-
   function refreshSettingsNav() {
     const nav = $('settings-nav');
     if (nav && setState.data) { nav.innerHTML = settingsNavHtml(); paintIcons(); }
-  }
-  function loadRmdStatus() {
-    adminCall('getReminderStatus').then(function (s) {
-      setState.status = s;
-      const el = $('rmd-status'); if (el) el.innerHTML = rmdStatusHtml();
-      refreshSettingsNav();
-    }).catch(function () {});
   }
   window.settingsLoadLog = function () {
     const chk = $('rmd-log-failed');
@@ -2111,16 +2085,6 @@
       setState.log = rows;
       const el = $('rmd-log'); if (el) el.innerHTML = rmdLogHtml();
     }).catch(function (err) { window.showToast('Gagal memuat riwayat: ' + window.authMessage(err)); });
-  };
-  window.settingsInstallTrigger = function (btn) {
-    const done = busy(btn, 'Memasang…');
-    adminCall('installReminderTrigger').then(function (s) {
-      done();
-      setState.status = s;
-      const el = $('rmd-status'); if (el) el.innerHTML = rmdStatusHtml();
-      refreshSettingsNav();
-      window.showToast('Trigger pengingat terpasang.');
-    }).catch(function (err) { done(); window.showToast(waitErr(err, 'Gagal: ')); });
   };
 
   function renderSettingsSection(id) {
@@ -2141,7 +2105,7 @@
     if (id === 'paket' && (!pkgState.data || Date.now() - (pkgState.at || 0) > 300000)) pkgLoad();
     if (id === 'keuangan') finSettingsLoad();
     if (id === 'latihan') exAliasLoad();
-    if (id === 'pengingat') { window.settingsLoadLog(); if (!setState.status) loadRmdStatus(); rmdPreviewAll(); }
+    if (id === 'pengingat') { window.settingsLoadLog(); rmdPreviewAll(); }
     refreshSettingsNav();
     const sc = $('main-scroll-area'); if (sc) sc.scrollTo({ top: 0 });
   }
@@ -2337,7 +2301,7 @@
   // Teks bantuan (li-sub di baris saklar, p.hint, keterangan kartu) disembunyikan di balik tombol (i) di judulnya.
   // Satu lintasan idempoten atas #settings-body; bagian yang menggambar ulang sendiri (paket, keuangan, latihan)
   // ditangkap pengamat, yang mengabaikan perubahannya sendiri (takeRecords) supaya tidak berputar.
-  const SET_TIDY_SKIP = '#rmd-status, #rmd-log, [aria-live], [role="status"], .list-item, .list, .empty, .sheet, .modal, [data-tidy-skip]';
+  const SET_TIDY_SKIP = '#rmd-log, [aria-live], [role="status"], .list-item, .list, .empty, .sheet, .modal, [data-tidy-skip]';
   let setTipN = 0, setTidying = false, setObs = null, setTidyRaf = 0;
   function setTipFor(owner) {
     if (owner._tip) return owner._tip;
@@ -2469,7 +2433,7 @@
       d.innerHTML = html;
       const seen = {};
       d.querySelectorAll('.li-title, label.label, span.label').forEach(function (el) {
-        if (el.closest('.list-item, #rmd-log, #rmd-status')) return;
+        if (el.closest('.list-item, #rmd-log')) return;
         const t = el.textContent.replace(/\s+/g, ' ').trim();
         if (!t || t.length > 60 || seen[t]) return;
         seen[t] = 1;
@@ -2746,7 +2710,8 @@
       + (ui.sheetOn ? 1 : 0)
       + (ui.wlOn ? 1 : 0)
       + (ui.bkOn ? 1 : 0)
-      + (ui.guideOn ? 1 : 0);
+      + (ui.guideOn ? 1 : 0)
+      + (ui.tourOn ? 1 : 0);
   }
   function syncBack() {
     if (bk.hold || !isPhone() || !window.history || !history.pushState) return;
@@ -2768,7 +2733,8 @@
   window.syncBack = syncBack;
   function bkCloseTop() {
     const panel = $('detail-panel');
-    if (ui.guideOn) window.guideClose();
+    if (ui.tourOn) window.tourPause();
+    else if (ui.guideOn) window.guideClose();
     else if (ui.sheetOn) window.closeModal();
     else if (ui.bkOn) window.bkBack();
     else if (ui.wlOn) window.wlClose();
@@ -3113,6 +3079,7 @@
       window.offlineSync();
       loadAdminExtras();
       if (!window.currentView || window.isPublicView) window.navigate('dashboard'); else window.updateUI();
+      if (b && window.tourMaybe) window.tourMaybe(b.tour);   // T-3181: langkah pertama coach baru
       if (b && window.baruMaybe) window.baruMaybe();   // T-3506: "Yang baru", sekali per perangkat
     });
   };
@@ -4140,7 +4107,7 @@
       id: event.id,
       start: event.start.toISOString(),
       end: event.end ? event.end.toISOString() : new Date(event.start.getTime() + 3600000).toISOString(),
-      notes: (s && s.notes) || ''
+      notes: s ? s.notes || '' : undefined
     };
     const old = s ? { start: s.start, end: s.end } : null;
     if (s) { s.start = data.start; s.end = data.end; }
@@ -4809,6 +4776,13 @@
     }
     return true;
   }
+  // Kuota paket yang sudah dibooking penuh (hitungan sama dengan _memberQuotaLeft_ di server): jangan bilang "terkirim" dulu, server yang menjawab.
+  function localQuotaFull(member) {
+    const total = parseInt(member.totalSessions, 10);
+    if (!(total > 0)) return false;
+    const now = Date.now(), up = (window.schedules || []).filter(x => String(x.memberId) === String(member.id) && !/^(completed|cancelled|available)$/i.test(x.status || '') && new Date(x.start).getTime() > now).length;
+    return total - (parseInt(member.usedSessions, 10) || 0) - up <= 0;
+  }
   // Optimistic: sesi langsung masuk Jadwalku; ditolak server = sesi dihapus lagi, lembar dibuka dengan pesan/alternatif jam.
   function clientBookFast(form, data, member) {
     clearSchNotice(form);   // panel bentrok/galat lama tidak boleh tertinggal di lembar yang ditutup
@@ -4841,7 +4815,7 @@
   }
 
   function clientBookSingle(form, btn, data, member) {
-    if (navigator.onLine !== false && localSlotFree(data.start, data.end, data.coachId)) { clientBookFast(form, data, member); return; }
+    if (navigator.onLine !== false && !localQuotaFull(member) && localSlotFree(data.start, data.end, data.coachId)) { clientBookFast(form, data, member); return; }
     const label = hourLabel(data.start, data.coachId);
     const doneText = res => res.duplicate ? 'Jam ini sudah jadi jadwalmu.' : 'Booking terkirim ke coach!';
     schRequest(form, btn, 'Memeriksa…', 'Memeriksa jam ' + label + '…',
@@ -6101,10 +6075,14 @@
         '<button type="button" class="btn btn-secondary" onclick="window.assignUnassignedConfirm()">Tetapkan ke saya</button></div>';
     }
     if (window.coaches.length) {
-      html += '<button type="button" class="card-flat list-item interactive" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.openHoursPage()">' + icon('calendar-clock') + '<span class="grow"><span class="li-title" style="display:block">Jam kerja &amp; cuti</span><span class="li-sub">Atur jam tersedia dan hari libur</span></span>' + icon('chevron-right') + '</button>';
+      html += '<button type="button" class="card-flat list-item interactive" id="coach-hours" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.openHoursPage()">' + icon('calendar-clock') + '<span class="grow"><span class="li-title" style="display:block">Jam kerja &amp; cuti</span><span class="li-sub">Atur jam tersedia dan hari libur</span></span>' + icon('chevron-right') + '</button>';
     }
     // 2026-12-18 (Zan): halaman publik coach (profil, tempat, paket, jam kosong) untuk dibagikan ke calon klien.
     if (window.pageUrl) html += '<button type="button" class="card-flat list-item interactive" id="coach-page" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.pageShareOpen()">' + icon('share-2') + '<span class="grow"><span class="li-title" style="display:block">Bagikan halaman saya</span><span class="li-sub truncate" style="display:block">' + h(String(window.pageUrl).replace(/^https:\/\//, '').replace(/\/$/, '')) + '</span></span>' + icon('chevron-right') + '</button>';
+    // T-3406 (Zan 24 Des): "Saya juga melatih online" = muncul di filter Online pencarian coach. Hanya untuk akun dunia
+    // (worldOn) atau yang sudah menyalakannya, jadi coach Indonesia tidak melihat perubahan.
+    if (!window.isCoachRole() && (window.XNK_ONLINE || (window.worldOn && window.worldOn()))) html += '<div class="card-flat list-item" id="coach-online" style="margin-bottom:16px">' + icon('globe') + '<span class="grow"><span class="li-title" style="display:block">Saya juga melatih online</span><span class="li-sub">Tampil di filter Online pencarian coach</span></span>' +
+      '<label class="toggle"><input type="checkbox" aria-label="Saya juga melatih online"' + (window.XNK_ONLINE ? ' checked' : '') + ' onchange="window.coachOnlineSet(this)"><span></span></label></div>';
     html += window.inviteRowHtml();   // D77: ajak coach lain
     if (window.posterOn !== false) html += '<button type="button" class="card-flat list-item interactive" id="coach-poster" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.posterOpen()">' + icon('image') + '<span class="grow"><span class="li-title" style="display:block">Buat poster</span><span class="li-sub">Promo paket, slot kosong, profil, testimoni, hasil coaching</span></span>' + icon('chevron-right') + '</button>';   // Fase AG
     if (!list.length) {
@@ -6130,6 +6108,12 @@
       '<span class="grow"><span class="li-title" style="display:block">' + title + '</span>' + (sub ? '<span class="li-sub truncate" style="display:block">' + sub + '</span>' : '') + '</span></' + (attr.indexOf('href=') === 0 ? 'a' : 'button') + '>';
   // Bagikan halaman saya: lembar kecil dengan Bagikan (bila HP punya lembar bagikan), WhatsApp, Salin link, Buka halaman.
   // Pesan WhatsApp dikirim coach sendiri lewat wa.me (tanpa API).
+  window.coachOnlineSet = function (el) {
+    const v = !!el.checked, was = !!window.XNK_ONLINE;
+    window.XNK_ONLINE = v;
+    optimistic({ q: { mode: 'admin', fn: 'setCoachOnline', args: [v] }, ok: 'Tersimpan.', label: 'Melatih online',
+      undo: function () { window.XNK_ONLINE = was; if (el.isConnected) el.checked = was; } });
+  };
   window.pageShareOpen = function () {
     const url = String(window.pageUrl || ''); if (!url) return;
     const text = 'Lihat profil, paket, dan jam kosong saya, lalu booking di sini:';
@@ -6192,11 +6176,11 @@
         (off0 && off0.coachId === a.coachId && off0.n ? '<div class="notice" role="status" id="hours-offgrid">' + icon('info') + '<div class="grow"><p class="li-title">' + off0.n + ' sesi yang sudah dibooking tetap di jam lama.</p></div></div>' : '');
       const rows = HOURS_DAYS.map(d => '<div class="row-between" style="min-height:44px"><span>' + d[1] + '</span><span class="li-sub num">' + (a.hasRules ? h(hoursSummary(a.week[d[0]])) : 'Ikut jam studio') + '</span></div>').join('');
       const off = a.timeOff.length ? a.timeOff.map(function (o) {
-        const when = o.from === o.to ? o.from : o.from + ' → ' + o.to;
+        const when = finDayY(o.from) + (o.from === o.to ? '' : ' → ' + finDayY(o.to));
         return '<div class="row-between" style="min-height:48px;gap:8px"><div class="grow"><p class="li-title">' + h(when) + '</p><p class="li-sub">' + (o.hourFrom === null ? 'Seharian' : p2(o.hourFrom) + '–' + p2(o.hourTo)) + (o.note ? ' · ' + h(o.note) : '') + '</p></div>' +
           '<button type="button" class="icon-btn plain" aria-label="Hapus cuti" onclick="window.deleteTimeOff(\'' + h(o.id) + '\', this)">' + icon('trash-2') + '</button></div>';
       }).join('') : '<p class="li-sub">Belum ada cuti.</p>';
-      const body = '<div class="stack" style="gap:16px"><div class="card-flat stack" style="gap:4px"><div class="row-between"><p class="eyebrow">Jam kerja</p><button type="button" class="btn btn-secondary btn-sm" onclick="window.openHoursEditor()">Ubah</button></div>' + sesiLine + rows + '</div>' +
+      const body = '<div class="stack" style="gap:16px"><div class="card-flat stack" style="gap:4px"><div class="row-between"><p class="eyebrow">Jam kerja</p><button type="button" class="btn btn-secondary btn-sm" id="hours-edit" onclick="window.openHoursEditor()">Ubah</button></div>' + sesiLine + rows + '</div>' +
         '<div class="card-flat stack" style="gap:4px"><div class="row-between"><p class="eyebrow">Cuti</p><button type="button" class="btn btn-secondary btn-sm" onclick="window.openTimeOffSheet()">' + icon('plus') + 'Tambah</button></div>' + off + '</div></div>';
       const was = ui.refreshing;
       if (calm) ui.refreshing = true;   // isi diperbarui di tempat, tanpa animasi panel lagi
@@ -7029,7 +7013,7 @@
       const loggedDay = ((wlRt.data.days || []).find(d => d.tanggal === wl.date) || { items: [] }).items.find(i => i.hari);
       wl.hari = opts.hari !== undefined ? opts.hari : (loggedDay ? loggedDay.hari : (wl.date === today && wlRt.data.next ? wlRt.data.next : (days[0] ? days[0].hari : '')));
       if (wl.hari && !days.some(d => d.hari === wl.hari)) wl.hari = days[0] ? days[0].hari : '';
-      wl.entries = wlBuild(wlRt.data, days, wl.hari, wl.date);
+      wl.entries = wlBuild(wlRt.data, days, wl.hari, wl.date); wl.plan = wlPlanKeys(days, wl.hari);
       wl.entries.forEach(wlWarmApply);
       wl.open = wlFirstOpen(wl.entries);
       wl.loading = false;
@@ -7047,11 +7031,42 @@
     const scope = wl.scope, n = tries || 0;
     wlData(wl.mode, wl.memberId).then(function (r) {
       if (!wl || wl.scope !== scope) return;
-      wlRt.data = r[0] || {}; wlFillLastAll(); wlSave(); wlRender();
+      wlRt.data = r[0] || {}; wlFillLastAll(); wlPlanSync(((r[1] && r[1].days) || []).concat((r[1] && r[1].own) || [])); wlSave(); wlRender();
       if (exs.onPick && !exs.data) { exs.data = wlRt.data; window.exsFilter(true); }
     }).catch(function () {
       if (n < 4) setTimeout(function () { if (wl && wl.scope === scope && ui.wlOn) wlEnsureData(n + 1); }, 4000 * (n + 1));
     });
+  }
+  // Program diubah di tengah latihan (logger dikecilkan, gerakan ditambah di editor program): gerakan baru di hari itu
+  // ikut masuk saat latihan dilanjutkan. wl.plan = gerakan program yang sudah pernah masuk, supaya yang dihapus dari
+  // latihan tidak muncul lagi. Set, urutan dan gerakan lain di latihan tidak disentuh.
+  function wlPlanKeys(days, hari) { const d = (days || []).find(x => x.hari === hari); return d ? d.items.map(wkKeyOf) : []; }
+  function wlPlanSync(days) {
+    const day = wl && wl.date === wkToday() ? (days || []).find(d => d.hari === wl.hari) : null;
+    if (!day) return;
+    const seen = {}, add = [];
+    (wl.plan || []).concat(wl.entries.map(e => e.key)).forEach(k => { seen[k] = true; });
+    day.items.forEach(function (it) {
+      const k = wkKeyOf(it);
+      if (seen[k] || wl.entries.length + add.length >= 20) return;
+      seen[k] = true; add.push(wlFromPlan(it, day.hari, wlRt.data));
+    });
+    wl.plan = wlPlanKeys(days, wl.hari).concat(wl.plan || []).filter((k, i, a) => a.indexOf(k) === i);
+    if (!add.length) return;
+    add.forEach(wlWarmApply);
+    const fresh = wl.entries.length;
+    wl.entries = wl.entries.concat(add);
+    if (!wl.entries[wl.open] || wl.entries[wl.open].sets.every(s => s.done)) wl.open = fresh;
+    window.showToast(add.length === 1 ? '1 gerakan baru dari program ditambahkan.' : add.length + ' gerakan baru dari program ditambahkan.');
+  }
+  // Nama hari ikut diganti saat program disimpan: latihan yang belum selesai mengikuti hari di urutan yang sama.
+  function wlPlanMoved(memberId, old, now) {
+    const k = wlScopeOf('admin', memberId), d = wlLoadDraft(k), was = (old && old.days) || [], days = (now && now.days) || [];
+    if (!d || !d.hari || days.some(x => x.hari === d.hari)) return;
+    const to = days[was.findIndex(x => x.hari === d.hari)];
+    if (!to) return;
+    d.hari = to.hari; _lsSet(wlKey(k), JSON.stringify(d));
+    if (wl && wl.scope === k) wl.hari = to.hari;
   }
   function wlProgramDays() {
     if (!wl) return [];
@@ -7567,13 +7582,13 @@
     wlRenderRest();
   }
   // Teks yang dipanggil timer 4× per detik: tulis hanya bila berubah (textIf, bagian 01).
-  function wlSetText(el, s) { textIf(el, s); }
+  function wlPutText(el, s) { textIf(el, s); }
   function wlRenderSub() {
     if (!wl) return;
     const sub = $('wl-sub'), st = wl.loading || wl.live ? '' : 'Catat ' + (wl.date === wkToday() ? 'hari ini' : pgLabel(wl.date));
-    wlSetText(sub, st);
+    wlPutText(sub, st);
     sub.classList.toggle('hide', !st);
-    const d = $('wl-st-dur'); if (d && wl.live && wl.startedAt) wlSetText(d, wlClock((Date.now() - wl.startedAt) / 1000));
+    const d = $('wl-st-dur'); if (d && wl.live && wl.startedAt) wlPutText(d, wlClock((Date.now() - wl.startedAt) / 1000));
   }
   function wlScrollToOpen() {
     setTimeout(function () {
@@ -7758,7 +7773,7 @@
   function wlRestTick() {
     if (!wl || !wl.restUntil) return;
     const left = (wl.restUntil - Date.now()) / 1000, t = $('wl-rest-t'), f = $('wl-rest-fill');
-    wlSetText(t, left > 0 ? wlClock(Math.ceil(left)) : '0:00');
+    wlPutText(t, left > 0 ? wlClock(Math.ceil(left)) : '0:00');
     if (f) f.style.transform = 'scaleX(' + Math.max(0, Math.min(1, left / (wl.restTotal || 1))).toFixed(3) + ')';
     if (left <= 0 && !wlRt.restEnded) {
       wlRt.restEnded = true;
@@ -7772,7 +7787,7 @@
     wlRt.timer = setInterval(function () {
       if (!wl || !ui.wlOn) { clearInterval(wlRt.timer); wlRt.timer = null; return; }
       wlRenderSub(); wlRestTick();
-      if (wl.watch) wlSetText($('wl-dur-' + wl.watch.i + '-' + wl.watch.j), wlClock((Date.now() - wl.watch.at) / 1000));
+      if (wl.watch) wlPutText($('wl-dur-' + wl.watch.i + '-' + wl.watch.j), wlClock((Date.now() - wl.watch.at) / 1000));
     }, 250);
   }
   function wlAudioPrime() { try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; if (!wlRt.audio) wlRt.audio = new C(); if (wlRt.audio.state === 'suspended') wlRt.audio.resume(); } catch (e) {} }
@@ -7864,7 +7879,7 @@
       wl.live = date === today && (wl.live || !wl.startedAt);
       if (!wl.live) { wl.startedAt = 0; wl.restUntil = 0; wl.watch = null; } else if (!wl.startedAt) wl.startedAt = Date.now();
       const keep = wl.entries.filter(e => e.own && !e.had);
-      wl.entries = wlRt.data ? wlBuild(wlRt.data, wlProgramDays(), hari, date) : [];
+      wl.entries = wlRt.data ? wlBuild(wlRt.data, wlProgramDays(), hari, date) : []; wl.plan = wlPlanKeys(wlProgramDays(), hari);
       wl.entries.forEach(wlWarmApply);
       keep.forEach(e => { if (!wl.entries.some(x => x.key === e.key)) wl.entries.push(e); });
       wl.open = wlFirstOpen(wl.entries);
@@ -12038,6 +12053,8 @@
   function finSecLocked(t) { return (t === 'exps' || t === 'report') && !finFull(); }
   const finPhone = function () { return !(window.matchMedia && window.matchMedia('(min-width: 768px)').matches); };
   const finDay = function (d) { try { return new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }); } catch (e) { return d; } };
+  // Tanggal lama (tahun lain) memakai tahunnya, supaya riwayat 12 bulan tidak rancu.
+  const finDayY = d => finDay(d) + (String(d || '').slice(0, 4) !== wkToday().slice(0, 4) && /^\d{4}-/.test(d) ? ' ' + String(d).slice(0, 4) : '');
   window.finTab = function (t) {
     if (finSecLocked(t)) { window.planLockedOpen('finance'); return; }
     if (t === fin.tab && (t === 'home' || !finPhone())) return;
@@ -12286,7 +12303,7 @@
     }
     const right = b.archived ? '<button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation();window.finRestore(\'bill\',\'' + h(b.id) + '\')">Pulihkan</button>'
       : '<b class="num fin-bill-amt">' + h(finRp(b.remaining > 0 ? b.remaining : b.paid || 0)) + '</b>';
-    const when = b.archived ? h(b.date) : !(b.remaining > 0) ? 'Lunas' + (b.lastPaid ? ' ' + h(finDay(b.lastPaid)) : '')
+    const when = b.archived ? h(finDayY(b.date)) : !(b.remaining > 0) ? 'Lunas' + (b.lastPaid ? ' ' + h(finDay(b.lastPaid)) : '')
       : b.lateDays > 0 ? '<span class="fin-late">Telat ' + b.lateDays + ' hari</span>' : b.due ? 'Jatuh tempo ' + h(finDay(b.due)) : h(b.status);
     const pay = !b.archived && b.remaining > 0 ? '<button type="button" class="btn btn-outline btn-sm fin-row-pay" onclick="event.stopPropagation();window.finLunas(\'' + h(b.id) + '\')">' + icon('check') + 'Lunasi</button>' : '';
     const row = '<div class="list-item fin-bill" data-key="bill:' + h(b.id) + '" role="button" tabindex="0" onclick="window.finOpenBill(\'' + h(b.id) + '\')">' +
@@ -12345,7 +12362,7 @@
   })();
   function finExpRow(e) {
     return '<div class="list-item" role="button" tabindex="0" onclick="window.finOpenExpense(\'' + h(e.id) + '\')" style="min-height:56px">' +
-      '<div style="min-width:0"><p class="li-title truncate">' + h(e.category) + (e.note ? ' · ' + h(e.note) : '') + '</p><p class="li-sub">' + h(e.date) + ' · ' + h(e.method) + (e.recurId ? ' · Rutin' : '') + (e.hasProof ? ' · 📎' : '') + '</p></div>' +
+      '<div style="min-width:0"><p class="li-title truncate">' + h(e.category) + (e.note ? ' · ' + h(e.note) : '') + '</p><p class="li-sub">' + h(finDayY(e.date)) + ' · ' + h(e.method) + (e.recurId ? ' · Rutin' : '') + (e.hasProof ? ' · 📎' : '') + '</p></div>' +
       '<span class="li-trail">' + (e.archived ? '<button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation();window.finRestore(\'expense\',\'' + h(e.id) + '\')">Pulihkan</button>' : '<b class="num">' + h(finRp(e.amount)) + '</b>') + '</span></div>';
   }
   // Laporan (2026-11): dibanding bulan lalu, metode bayar, dan rata-rata hari sampai lunas. Semua dihitung di browser dari data
@@ -12537,7 +12554,7 @@
       ? '<div class="skel-wrap" aria-hidden="true"><div class="skel skel-line" style="width:60%"></div><div class="skel skel-line" style="width:85%"></div></div>'
       : payments.map(function (p) {
         const pending = window.isTmpId(p.id);
-        return '<div class="card-flat fin-pay"><div class="fin-pay-top"><b class="num">' + h(finRp(p.amount)) + '</b><span class="li-sub">' + h(p.date) + '</span></div>' +
+        return '<div class="card-flat fin-pay"><div class="fin-pay-top"><b class="num">' + h(finRp(p.amount)) + '</b><span class="li-sub">' + h(finDayY(p.date)) + '</span></div>' +
           '<p class="li-sub">' + h(p.method) + (p.note ? ' · ' + h(p.note) : '') + (p.hasProof ? ' · 📎' : '') + (p.archived ? ' · diarsipkan' : '') + (pending ? ' · menyimpan…' : '') + '</p>' +
           (pending ? '' : '<div class="btn-row">' + (p.archived ? '<button type="button" class="btn btn-outline btn-sm" onclick="window.finRestore(\'payment\',\'' + h(p.id) + '\')">Pulihkan</button>' : '<button type="button" class="btn btn-outline btn-sm" onclick="window.finOpenPayment(\'' + h(p.id) + '\')">Ubah</button>') + '</div>') + '</div>';
       }).join('');
@@ -12555,7 +12572,7 @@
       (ready && window.fdBillHtml ? window.fdBillHtml(id) : '') +   // Gelombang 4: invoice / kuitansi
       '<div class="group-label"><span>Pembayaran</span></div>' + (payments === null || pays ? '<div class="fin-pays">' + pays + '</div>' : '<p class="li-sub">Belum ada pembayaran.</p>') +
       finHistoryHtml(b) +
-      (ready ? '<div class="btn-row" style="position:sticky;bottom:0;background:var(--bg);padding:8px 0">' + wa +
+      (ready ? '<div class="btn-row fin-bill-bar">' + wa +
       (b.remaining && !b.archived ? '<button type="button" class="btn btn-outline fin-lunas-btn" onclick="window.finLunas(\'' + h(id) + '\')">' + icon('check') + 'Lunasi</button>' : '') +
       '<button type="button" class="btn btn-primary" onclick="window.finOpenPayment(null,\'' + h(id) + '\')">' + icon('plus') + 'Bayar</button></div>' : '') + '</div>');
   }
@@ -12566,7 +12583,7 @@
     const others = mine.filter(function (x) { return x.id !== b.id; });
     const paid = mine.reduce(function (s, x) { return s + (x.paid || 0); }, 0), open = mine.reduce(function (s, x) { return s + (x.remaining || 0); }, 0);
     const rows = others.map(function (x) {
-      return '<div class="list-item fin-hist" role="button" tabindex="0" onclick="window.finOpenBill(\'' + h(x.id) + '\')"><div style="min-width:0"><p class="li-title truncate">' + h(x.packageName || 'Paket') + '</p><p class="li-sub">' + h(x.date) + '</p></div>' +
+      return '<div class="list-item fin-hist" role="button" tabindex="0" onclick="window.finOpenBill(\'' + h(x.id) + '\')"><div style="min-width:0"><p class="li-title truncate">' + h(x.packageName || 'Paket') + '</p><p class="li-sub">' + h(finDayY(x.date)) + '</p></div>' +
         '<span class="li-trail"><span class="li-sub">' + h(x.status) + '</span>' + (x.remaining ? '<b class="num">' + h(finRp(x.remaining)) + '</b>' : '') + '</span></div>';
     }).join('');
     const go = window.members && window.members.some(function (m) { return String(m.id) === b.memberId; })
@@ -19885,7 +19902,12 @@
   const PP_CYCLES = [['bulanan', 'Bulanan'], ['tahunan', 'Tahunan'], ['lifetime', 'Lifetime']];
   const PP_PER = { bulanan: '/ bulan', tahunan: '/ tahun', lifetime: 'sekali bayar' };
   const pp = { data: null, at: 0, loading: null, step: 'pilih', tier: '', cycle: 'bulanan', b64: '', busy: false, info: null, code: '', codeBusy: false };
-  const ppRp = function (n) { return 'Rp ' + Number(n || 0).toLocaleString('id-ID'); };
+  // Fase AM (T-3406): akun luar negeri membayar paket dalam dolar AS, jumlah dalam sen (getPlanPay.cur / req.cur).
+  const ppUsd = function () { return !!(pp.data && pp.data.cur === 'USD'); };
+  const ppRp = function (n, cur) {
+    if ((cur || (ppUsd() ? 'USD' : 'IDR')) === 'USD') { const c = Math.round(Number(n || 0)); return '$' + (c % 100 ? (c / 100).toFixed(2) : String(c / 100).replace(/\B(?=(\d{3})+(?!\d))/g, ',')); }
+    return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+  };
   const ppDay = function (d) {
     const s = String(d || '').slice(0, 10);
     try { return new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return s; }
@@ -19912,7 +19934,7 @@
   function ppQuote(tier, cycle) {
     const cu = tier === 'custom' && pp.data && pp.data.custom;   // paket custom: harga dari tagihan HQ
     const list = cu ? { [cu.cycle]: cu.price } : ((pp.data && pp.data.prices) || {})[tier];
-    const q = pp.info && pp.info.quotes && pp.info.quotes[tier] && pp.info.quotes[tier][cycle];
+    const q = !ppUsd() && pp.info && pp.info.quotes && pp.info.quotes[tier] && pp.info.quotes[tier][cycle];   // HQ quotes are in rupiah
     const normal = list ? list[cycle] : 0;
     return q ? { normal: q.normal, price: q.price, months: q.months || 0, code: !!q.code } : { normal: normal, price: normal, months: 0, code: false };
   }
@@ -19927,7 +19949,7 @@
     const out = [];
     const hi = pp.info;
     if (hi && hi.free) out.push(row('gift', hi.free.until ? 'Gratis sampai <b>' + h(ppDay(hi.free.until)) + '</b>' : 'Akses gratis'));
-    if (hi && hi.discount) out.push(row('badge-percent', 'Diskon ' + h(hi.discount.kind === 'pct' ? hi.discount.value + '%' : ppRp(hi.discount.value)) + ' aktif'));
+    if (hi && hi.discount && !ppUsd()) out.push(row('badge-percent', 'Diskon ' + h(hi.discount.kind === 'pct' ? hi.discount.value + '%' : ppRp(hi.discount.value)) + ' aktif'));
     if (p.trialUntil) out.push(row('hourglass', 'Masa coba ' + h(p.name || 'Pro') + ' sampai <b>' + h(ppDay(p.trialUntil)) + '</b>'));
     else if (p.trialEnded) out.push(row('hourglass', 'Masa coba selesai ' + h(ppDay(p.trialEnded))));
     else if (b && b.cycle === 'lifetime') out.push(row('infinity', 'Lifetime · lunas'));
@@ -20003,7 +20025,7 @@
   }
 
   function ppCodeHtml() {
-    if (!pp.info) return '';
+    if (!pp.info || ppUsd()) return '';   // promo codes are rupiah amounts for now
     const c = ppCodeOk(), bad = pp.info.code && pp.info.code.ok === false ? pp.info.code : null;
     if (c) return '<div class="pp-code ok">' + icon('circle-check') + '<span><b>' + h(c.code) + '</b> ' + h(c.kind === 'months' ? c.value + ' bulan gratis' : c.kind === 'pct' ? 'diskon ' + c.value + '%' : 'diskon ' + ppRp(c.value)) +
       '</span><button type="button" class="icon-btn plain" aria-label="Hapus kode" onclick="window.ppCodeClear()">' + icon('x') + '</button></div>';
@@ -20079,7 +20101,12 @@
         (copy ? '<button type="button" class="icon-btn plain" aria-label="Salin ' + h(k) + '" onclick="window.ppCopy(\'' + h(String(v).replace(/[^\d]/g, '')) + '\')">' + icon('copy') + '</button>' : '') + '</div>';
     };
     let to;
-    if (pay && (pay.account || pay.qris)) {
+    const usd = ppUsd() && pay && pay.usd && (pay.usd.paypal || pay.usd.wise) ? pay.usd : null;
+    if (usd) {
+      to = '<p class="group-label">Bayar ke</p><div class="card-flat pp-acc">' +
+        (usd.paypal ? '<div class="pp-kv"><span>PayPal</span><b><a href="' + h(usd.paypal) + '" target="_blank" rel="noopener">' + h(String(usd.paypal).replace(/^https:\/\//, '')) + '</a></b></div>' : '') +
+        (usd.wise ? kv('Wise', usd.wise) : '') + '</div>';
+    } else if (pay && (pay.account || pay.qris) && !ppUsd()) {
       to = '<p class="group-label">Transfer ke</p><div class="card-flat pp-acc">' +
         (pay.account ? (pay.bank ? kv('Bank', pay.bank) : '') + kv('Rekening', pay.account, true) + (pay.holder ? kv('Atas nama', pay.holder) : '') : '') +
         (pay.qris ? '<div class="pp-qris"><img src="' + h(pay.qris) + '" alt="QRIS" loading="lazy"><span>Atau pindai QRIS</span></div>' : '') + '</div>';
@@ -20102,7 +20129,7 @@
     const r = pp.data.req;
     const kv = function (k, v) { return '<div class="pp-kv"><span>' + h(k) + '</span><b>' + h(v) + '</b></div>'; };
     setHTML(body, '<div class="pp-wait">' + icon('clock') + '<b>Menunggu konfirmasi</b><span>Bukti sedang dicek, biasanya dalam 1×24 jam. Paket berubah sendiri.</span></div>' +
-      '<div class="card-flat pp-acc">' + kv('Paket', r.name) + kv('Cara bayar', ppCycleName(r.cycle)) + kv('Jumlah', ppRp(r.amount)) + (r.code ? kv('Kode', r.code) : '') + kv('Dikirim', ppDay(r.at)) + '</div>');
+      '<div class="card-flat pp-acc">' + kv('Paket', r.name) + kv('Cara bayar', ppCycleName(r.cycle)) + kv('Jumlah', ppRp(r.amount, r.cur)) + (r.code ? kv('Kode', r.code) : '') + kv('Dikirim', ppDay(r.at)) + '</div>');
     setHTML(foot, '<div class="pp-foot2"><button type="button" class="btn btn-secondary" id="pp-cancel"' + (pp.busy ? ' disabled' : '') + ' onclick="window.ppCancel()">Batalkan</button>' +
       '<button type="button" class="btn btn-primary" onclick="window.ppRedo()">Kirim ulang</button></div>');
   }
@@ -21953,7 +21980,7 @@ window.trDeep = function trDeep(v) {
     // Menunggu jawaban dengan sengaja: server merapikan hari & gerakan (tebakan rep, Exercise ID) sebelum program bisa digambar.
     const id = progMember, sent = pbSnap();
     adminCall('saveMemberProgram', id, days).then(function (d) {
-      done(); pbCoachOwned(id, d.days.length); window.programSetAdmin(id, d);
+      done(); pbCoachOwned(id, d.days.length); wlPlanMoved(id, progAdmin[id], d); window.programSetAdmin(id, d);
       const same = progMember === id && pbSnap() === sent;
       if (same || progMember !== id) _lsSet(PB_DRAFT + id, null);
       if (!same) return;
@@ -22349,7 +22376,7 @@ window.trDeep = function trDeep(v) {
     const done = busy($('pbs-go'), 'Menyimpan…');
     // Menunggu: jawaban server adalah program klien penerima.
     adminCall('saveMemberProgram', id, pfOut(pbNoLoad(pf.days))).then(function (d) {
-      done(); pbCoachOwned(id, d.days.length); window.programSetAdmin(id, d); _lsSet(PB_DRAFT + id, null);
+      done(); pbCoachOwned(id, d.days.length); wlPlanMoved(id, progAdmin[id], d); window.programSetAdmin(id, d); _lsSet(PB_DRAFT + id, null);
       pbBack(); window.showToast('Program disalin ke ' + pbFirst(id) + '.');
     }).catch(function (err) { done(); $('pbs-err').textContent = waitErr(err); });
   };
@@ -22518,5 +22545,190 @@ window.trDeep = function trDeep(v) {
       openSheet('sheet-xnk');
       paintIcons();
     }, 280);
+  };
+  // ── Langkah pertama coach baru (T-3181, D80): layar gelap, satu tombol disorot, tiga langkah ─────────────────────────
+  // Server mengirim `tour` di getAdminBootstrap hanya untuk akun yang mendapat panduan (PanduanCoach.gs). Tombol yang disorot
+  // adalah tombol aslinya: ditekan = layar aslinya terbuka, panduan menunggu sampai layar itu ditutup, lalu lanjut.
+  // sel = target berurutan: yang paling belakang dan terlihat yang disorot (halaman Jam kerja → tombol Ubah).
+  const TOUR = [
+    { k: 'klien', t: 'Tambah klien pertama', sel: ['.cl-new'],
+      go: function () { window.navigate('clients'); }, ok: function () { return window.members.length > tour.from; } },
+    { k: 'jam', t: 'Atur jam kerja', sel: ['#coach-hours', '#hours-edit'],
+      go: function () { window.navigate('coaches'); window.coachTab('coach'); }, ok: function () { return tour.saved && ((window._hoursAvailAt || 0) > tour.saved || Date.now() - tour.saved > 8000); } },   // tunggu halaman jam digambar ulang
+    { k: 'bagikan', t: 'Bagikan halaman', sel: ['#coach-page'], when: function () { return !!window.pageUrl; },
+      go: function () { window.navigate('coaches'); window.coachTab('coach'); }, ok: function () { return tour.opened; } }
+  ];
+  const tour = { info: null, run: false, replay: false, k: '', from: 0, saved: 0, opened: false, paused: false, hold: 0, seen: '', shown: '', box: '', tick: 0, el: null, start: 0 };
+  function tourLeft() { return TOUR.filter(x => tour.info.done.indexOf(x.k) === -1 && (!x.when || x.when())); }
+  function tourSteps() { return TOUR.filter(x => !x.when || x.when()); }
+  function tourSeen(el) { return !!el && el.getClientRects().length > 0 && el.getBoundingClientRect().width > 0; }
+  function tourTarget() {
+    const s = TOUR.find(x => x.k === tour.k), inHours = ui.detail === 'hours';
+    for (let i = s.sel.length - 1; i >= 0; i--) {
+      if (i === 0 && ui.detail) return null;                 // panel detail lain menutupi halaman
+      if (i > 0 && !inHours) continue;
+      const el = document.querySelector(s.sel[i]);
+      if (tourSeen(el)) return el;
+    }
+    return null;
+  }
+  /** Ada layar lain yang sedang dipakai: panduan menunggu di belakang. */
+  function tourBusy() { return ui.sheetOn || ui.wlOn || !!$('wa-prompt') || !$('admin-login').classList.contains('hide'); }
+
+  /** Dipanggil sesudah data panel datang. info: null = akun tanpa panduan, undefined = server lama. */
+  window.tourMaybe = function (info) {
+    if (tour.replay || !info) return;
+    if (tour.info) info.done = info.done.concat(tour.info.done);   // langkah yang simpanannya masih di jalan
+    if (TOUR.every(x => info.done.indexOf(x.k) !== -1)) info.end = true;
+    tour.info = info;
+    if (info.end || tour.run || tour.paused || !tourLeft().length) return;
+    clearTimeout(tour.start);
+    tour.start = setTimeout(function () {
+      if (tour.run || ui.mode !== 'admin' || !_lsGet(ADMIN_TOKEN_KEY) || tourBusy() || ui.detail || window.currentView !== 'dashboard') return;
+      tourNext();
+    }, 900);
+  };
+  function tourSave() {
+    if (tour.replay) return;
+    optimistic({ q: { mode: 'admin', fn: 'saveCoachTour', args: [tour.info.done.slice()] }, ok: false, label: 'Panduan' });
+  }
+  function tourNext() {
+    const s = tourLeft()[0];
+    if (!s) {
+      tourStop();
+      tour.info.end = true;
+      if (tour.info.done.length < TOUR.length) { tour.info.done = TOUR.map(x => x.k); tourSave(); }
+      window.navigate('dashboard');
+      window.showToast('Siap dipakai. Selamat melatih!');
+      return;
+    }
+    Object.assign(tour, { run: true, k: s.k, from: window.members.length, saved: 0, opened: false, hold: 0, shown: '' });
+    window.closeDetail();
+    s.go();
+    clearInterval(tour.tick);
+    tour.tick = setInterval(tourTick, 300);   // hanya selama panduan berjalan: target bisa digambar ulang, lembar bisa ditutup
+  }
+  function tourDone() {
+    tour.info.done.push(tour.k);
+    if (tour.info.done.length >= TOUR.length) tour.info.end = true;
+    tourSave();
+    tourHide();
+    tourNext();
+  }
+  function tourTick() {
+    if (!tour.run) return;
+    if (ui.mode !== 'admin' || !_lsGet(ADMIN_TOKEN_KEY)) { tourStop(); return; }
+    if (document.hidden) return;
+    if (tourBusy()) { tourHide(); return; }
+    if (TOUR.find(x => x.k === tour.k).ok()) { tourDone(); return; }
+    if (tour.saved || (Date.now() < tour.hold && ui.detail !== 'hours')) { tourHide(); return; }
+    const el = tourTarget();
+    if (!el) { tourHide(); return; }
+    const r = el.getBoundingClientRect(), at = [r.left, r.top].map(Math.round).join();
+    if (tour.el !== el && at !== tour.seen) { tour.seen = at; return; }   // panel masih bergeser: tunggu diam dulu
+    tourDraw(el);
+  }
+  function tourHide() {
+    if (!ui.tourOn) return;
+    ui.tourOn = false; tour.el = null; tour.box = '';
+    $('tour-layer').classList.add('hide');
+    syncBack();
+  }
+  function tourStop() { clearInterval(tour.tick); tour.run = false; tourHide(); tour.replay = false; }
+  function tourDraw(el) {
+    const layer = $('tour-layer');
+    if (!ui.tourOn || tour.el !== el) {
+      const list = tourSteps(), s = TOUR.find(x => x.k === tour.k), fresh = !ui.tourOn || tour.shown !== tour.k;
+      tour.el = el; tour.box = ''; tour.shown = tour.k;
+      ui.tourOn = true;
+      layer.classList.remove('hide');
+      if (fresh) {
+        setHTML(layer, '<button type="button" class="tour-spot" id="tour-spot" onclick="window.tourTap()" aria-label="' + h(s.t) + '"></button>' +
+          '<div class="tour-card" id="tour-card"><div class="row-between"><span class="tour-n num">' + (list.indexOf(s) + 1) + '/' + list.length + '</span>' +
+          '<button type="button" class="icon-btn plain" onclick="window.tourEnd()" aria-label="Tutup panduan">' + icon('x') + '</button></div>' +
+          '<h2 class="tour-t" id="tour-title">' + h(s.t) + '</h2>' +
+          '<div class="btn-row"><button type="button" class="btn btn-outline" onclick="window.tourSkip()">Lewati</button>' +
+          '<button type="button" class="btn btn-primary" id="tour-go" onclick="window.tourTap()">Buka</button></div></div>');
+        paintIcons();
+        try { $('tour-go').focus({ preventScroll: true }); } catch (e) {}
+      }
+      try { el.scrollIntoView({ block: 'center' }); } catch (e) {}
+      syncBack();
+    }
+    tourPlace(el);
+  }
+  /** Lubang di atas target; kartu di bawahnya, di atas bila tidak muat. Menulis gaya hanya bila letaknya berubah. */
+  function tourPlace(el) {
+    const r = el.getBoundingClientRect(), pad = 6, gap = 14, m = 16, vw = window.innerWidth, vh = window.innerHeight;
+    const card = $('tour-card'), cw = card.offsetWidth, ch = card.offsetHeight;
+    const box = [r.left, r.top, r.width, r.height, vw, vh, cw, ch].map(Math.round).join();
+    if (box === tour.box) return;
+    tour.box = box;
+    const top = Math.max(2, r.top - pad), left = Math.max(2, r.left - pad), right = Math.min(vw - 2, r.right + pad), bottom = Math.min(vh - 2, r.bottom + pad);
+    Object.assign($('tour-spot').style, { left: left + 'px', top: top + 'px', width: (right - left) + 'px', height: (bottom - top) + 'px',
+      borderRadius: ((parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0) + pad) + 'px' });
+    const below = bottom + gap + ch + m <= vh;
+    card.style.left = Math.max(m, Math.min(vw - cw - m, (left + right - cw) / 2)) + 'px';
+    card.style.top = (below ? bottom + gap : Math.max(m, top - gap - ch)) + 'px';
+  }
+  window.addEventListener('resize', function () { if (ui.tourOn && tourSeen(tour.el)) tourPlace(tour.el); });
+
+  window.tourTap = function () {
+    const el = tour.el;
+    if (!ui.tourOn || !el) return;
+    if (tour.k === 'bagikan') tour.opened = true;
+    tourHide();
+    tour.hold = Date.now() + 2500;   // halaman Jam kerja menunggu server sebentar
+    el.click();
+  };
+  window.tourSkip = function () { if (tour.run) tourDone(); };
+  /** Tombol ×: selesai, tidak muncul lagi (bisa dibuka lagi dari Pengaturan → Akun). */
+  window.tourEnd = function () {
+    if (!tour.run) return;
+    tour.info = { done: TOUR.map(x => x.k), end: true };
+    tourSave(); tourStop();
+  };
+  /** Back / Esc: disembunyikan sampai panel dibuka lagi. */
+  window.tourPause = function () { tour.paused = true; tourStop(); };
+  window.tourReplay = function () {
+    tourStop();
+    Object.assign(tour, { replay: true, info: { done: [], end: false } });
+    tourNext();
+  };
+  window.tourCardHtml = function () {
+    if (!tour.info || !tour.info.end) return '';
+    return '<div class="card-flat" data-tidy-skip><div class="row-between"><p class="li-title">Panduan langkah pertama</p>' +
+      '<button type="button" class="btn btn-outline btn-sm" id="tour-replay" onclick="window.tourReplay()">Buka</button></div></div>';
+  };
+  const saveHoursTour = window.saveHours;
+  window.saveHours = function () { if (tour.run) tour.saved = Date.now(); return saveHoursTour.apply(this, arguments); };
+  document.addEventListener('keydown', function (e) {
+    if (!ui.tourOn) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); window.tourPause(); }
+    else if (e.key === 'Tab') {
+      const f = Array.prototype.slice.call($('tour-card').querySelectorAll('button'));
+      e.preventDefault();
+      f[(f.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+    }
+  }, true);
+
+  // ── T-3181 (D72): Bantuan di Pengaturan → Akun ──────────────────────────────────────────────────────────────
+  // Halaman bantuan untuk semua coach (xnkcoach.id/bantuan/, isinya di platform/tools/build-bantuan.js). "Chat XNK" (wa.me,
+  // coach sendiri yang mengirim) hanya selama masa coba dan di paket berbayar (Zan 2026-12-24); nomornya dari XNK HQ.
+  // Phase AM: the English copy of the panel (XNK_CONFIG.lang 'en') opens the English page.
+  const HELP_URL = (window.XNK_CONFIG || {}).lang === 'en' ? 'https://xnkcoach.id/en/help/' : 'https://xnkcoach.id/bantuan/';
+  /** Tautan chat, atau '' untuk Free, akun tanpa paket dan login coach. */
+  function helpChatLink() {
+    const p = window.adminPlan || {}, wa = String(p.upgradeWa || '').replace(/\D/g, '');
+    if (!wa || window.isCoachRole() || !(p.trialUntil || p.tier !== 'free')) return '';
+    return 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Halo XNK' + (window.brandName ? ', saya ' + window.brandName() : '') + '. Saya mau tanya: ');
+  }
+  window.helpCardHtml = function () {
+    const chat = helpChatLink();
+    const row = function (id, title, url, ic, label) {
+      return '<div class="row-between"><p class="li-title">' + title + '</p><a class="btn btn-outline btn-sm" style="text-decoration:none" id="' + id + '" href="' + h(url) + '" target="_blank" rel="noopener">' + icon(ic) + ' ' + label + '</a></div>';
+    };
+    return '<div class="card-flat stack" data-tidy-skip>' + row('help-open', 'Bantuan', HELP_URL, 'circle-help', 'Buka') +
+      (chat ? row('help-chat', 'Chat XNK', chat, 'message-circle', 'Chat') : '') + '</div>';
   };
 })();
