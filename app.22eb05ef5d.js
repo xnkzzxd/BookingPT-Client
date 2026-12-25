@@ -2855,7 +2855,7 @@
     if (loadAdminCache()) {
       ui.dataReady = true;
       window.hideGlobalLoader();
-      window.navigate('dashboard');
+      ljStart('dashboard');
     }
     window.loadAllData().catch(function (err) {
       if (!window.isAuthError(err)) window.showAdminLogin('Gagal terhubung: ' + err.message);
@@ -3043,9 +3043,10 @@
     setTimeout(function () { if (window.obFlush) window.obFlush(); }, 1500);
     const safe = p => p.catch(function (err) { if (!window.isAuthError(err)) console.warn(err); return null; });
     // Satu panggilan server untuk layar pertama (backend-first: lebih sedikit bolak-balik).
-    const snap = window.wqSnap();
+    const snap = window.wqSnap(), tokUsed = _lsGet(ADMIN_TOKEN_KEY);
     return safe(adminCall('getAdminBootstrap')).then(function (b) {
       if (!_lsGet(ADMIN_TOKEN_KEY)) return; // sesi habis di tengah jalan
+      if (b) tokenRenew(ADMIN_TOKEN_KEY, tokUsed, b.renew);
       const r = b ? [b.members, b.schedules, b.coaches, b.priceList, b.businessHours] : [];
       // Ada simpanan yang berjalan sejak permintaan ini dikirim: klien & jadwal di layar (optimistic) lebih baru
       // dari jawaban ini. Pertahankan, lalu ambil lagi setelah semua simpanan selesai.
@@ -3079,7 +3080,7 @@
       if (r[0] && r[1]) saveAdminCache();   // dilewati bila basi (r dikosongkan di atas)
       window.offlineSync();
       loadAdminExtras();
-      if (!window.currentView || window.isPublicView) window.navigate('dashboard'); else window.updateUI();
+      if (!window.currentView || window.isPublicView) ljStart('dashboard'); else window.updateUI();
       if (b && window.tourMaybe) window.tourMaybe(b.tour);   // T-3181: langkah pertama coach baru
       if (b && window.baruMaybe) window.baruMaybe();   // T-3506: "Yang baru", sekali per perangkat
     });
@@ -3150,7 +3151,7 @@
       ui.dataReady = true;
       window._openMemberDashboard = false;
       window.hideGlobalLoader(true);
-      window.navigate(window.currentView && window.currentView !== 'public-login' ? window.currentView : 'public-dashboard');
+      if (window.currentView && window.currentView !== 'public-login') window.navigate(window.currentView); else ljStart('public-dashboard');
     }
     // Panggilan 1: profil, jadwalku, jam kosong, coach, paket (cepat). Panggilan 2 (getPortalMore, data sisanya): tanpa salinan
     // langsung bersamaan; dengan salinan hanya bila versi data di bootstrap berbeda (moreUpToDate).
@@ -3168,6 +3169,7 @@
         return;
       }
       if (!lost) window.setStaleAt(0);
+      tokenRenew(MEMBER_TOKEN_KEY, token, b.renew);
       applyPortalBootstrap(b, snap);
       if (b.profile || b.openSlots) window.setReadonly(b.readonly ? { on: true } : null, 'portal');   // T-2251 (jawaban gagal = biarkan)
       if ((b.profile || b.openSlots) && window.setMovePause) window.setMovePause(b.pause, 'portal');   // T-3133
@@ -3185,9 +3187,9 @@
         if (portalSig() !== sigBefore) window.updateUI();
       } else if (window._openMemberDashboard && window.publicLoggedMember) {
         window._openMemberDashboard = false;
-        window.navigate('public-dashboard');
+        ljStart('public-dashboard');
       } else if (!window.currentView) {
-        window.navigate(window.publicLoggedMember ? 'public-dashboard' : 'public-login');
+        if (window.publicLoggedMember) ljStart('public-dashboard'); else window.navigate('public-login');
       } else {
         window.updateUI();
       }
@@ -3203,7 +3205,20 @@
   // Hanya data klien itu sendiri. Dibersihkan saat keluar atau sesi habis. Kunci memuat sidik token, jadi akun lain tidak
   // pernah melihat salinan ini. Jam kosong tidak disimpan (selalu dari server).
   const PORTAL_CACHE_KEY = 'xnk_portal_cache';
-  const tokenSig = t => { let x = 5381; for (let i = 0; i < t.length; i++) x = ((x << 5) + x + t.charCodeAt(i)) | 0; return String(x); };
+  // Token yang diperpanjang server (_renewToken_) membawa sidik login pertamanya (g): salinan dan antrean tetap terbaca.
+  const sigMemo = {};
+  const tokenSig = t => sigMemo[t] || (sigMemo[t] = tokenSigOf(t));
+  function tokenSigOf(t) {
+    try { const g = JSON.parse(atob(String(t).split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).g; if (g) return String(g); } catch (e) {}
+    return tokenSigRaw(t);
+  }
+  // used = token yang dipakai saat meminta: keluar / ganti akun di tengah jalan tidak pernah ditimpa.
+  function tokenRenew(key, used, next) {
+    if (!next || typeof next !== 'string' || !used || _lsGet(key) !== used) return;
+    _lsSet(key, next);
+    if (window.liveResig) window.liveResig();
+  }
+  const tokenSigRaw = t => { let x = 5381; for (let i = 0; i < t.length; i++) x = ((x << 5) + x + t.charCodeAt(i)) | 0; return String(x); };
   let portalMoreRaw = null, portalMoreInflight = null, portalMoreAt = 0, portalCopyAt = 0;
   const MORE_MAX_AGE = 6 * 3600000;   // batas aman: salinan lebih tua dari 6 jam selalu disegarkan
   // Salinan "more" masih sama dengan server: versi sama, hari (WIB) sama, belum 6 jam, dan tidak ada tulisan sendiri sejak itu.
@@ -3395,8 +3410,8 @@
     });
   };
   window.refreshPortalSchedules = function () {
-    const snap = window.wqSnap();
-    return publicCall('getPortalBootstrap', _lsGet(MEMBER_TOKEN_KEY)).then(function (b) { b = b || {}; applyPortalBootstrap(b, snap); savePortalCache(); return b; });
+    const snap = window.wqSnap(), token = _lsGet(MEMBER_TOKEN_KEY);
+    return publicCall('getPortalBootstrap', token).then(function (b) { b = b || {}; tokenRenew(MEMBER_TOKEN_KEY, token, b.renew); applyPortalBootstrap(b, snap); savePortalCache(); return b; });
   };
 
   // Jam yang dipilih di Landing (xnkbooking.my.id): setelah klien masuk, buka form
@@ -21335,6 +21350,7 @@
     lvSig(lvToken());
     lvOpen();
   };
+  window.liveResig = function () { if (lv.info) lvSig(lvToken()); };   // token diperpanjang: sidik simpanan sendiri ikut baru
   window.liveStop = function () { lv.key = ''; lv.info = null; lvClose(); };
   window.liveState = function () { return { on: !!lv.info, mode: lv.mode, open: !!(lv.ws && lv.ws.readyState === 1), joined: lv.joined, runs: lv.n }; };
   document.addEventListener('visibilitychange', function () {
@@ -22298,7 +22314,7 @@ window.trDeep = function trDeep(v) {
   // ── Lembar menu (#sheet-prog): menu program, menu hari, terapkan ke semua, salin, template ────────────────────
   function pbSheet(title, html) {
     pfSync();
-    $('pbs-title').textContent = title;
+    $('pbs-title').textContent = title; $('sheet-prog').style.minHeight = '';
     setHTML('pbs-body', html);
     if ($('sheet-prog').classList.contains('hide')) { ui.sheetReturn = 'modal-program'; openSheet('sheet-prog'); }
   }
@@ -22410,7 +22426,7 @@ window.trDeep = function trDeep(v) {
   };
 
   // Template: milik sendiri dan bawaan (Template XNK), dimuat ke papan; tersimpan saat Simpan ditekan.
-  const pbt = { lv: '', eq: '', err: '' };
+  const pbt = { lv: '', eq: '', err: '', q: '' };
   function pbTplLoad() {
     if (progTplAt && Date.now() - progTplAt < 300000) return Promise.resolve();
     return adminCall('getProgramTemplates').then(function (l) { progTemplates = l || []; progTplAt = Date.now(); pbt.err = ''; }).catch(function (e) { pbt.err = waitErr(e); });
@@ -22418,24 +22434,34 @@ window.trDeep = function trDeep(v) {
   window.pbTemplates = function () {
     const g = pgAdminGen[progMember];
     pbt.lv = g && g.profile && g.profile.level ? (g.light ? 'pemula-banget' : g.profile.level) : '';
-    pbSheet('Template', '<div id="pbs-tpl"><p class="pb-hint">Memuat template…</p></div>');
+    pbt.q = '';
+    pbSheet('Template', '<input class="input pb-tq" id="pbs-tq" type="search" inputmode="search" enterkeyhint="search" placeholder="Cari template" aria-label="Cari template" autocomplete="off" oninput="window.pbTplFind(this.value)"><div id="pbs-tpl"><p class="pb-hint">Memuat template…</p></div>');
     Promise.all([pbTplLoad(), xtLoad().catch(() => null)]).then(function (a) { if (a[1] && !pbt.eq) pbt.eq = a[1].equip; pbTplDraw(); });
   };
   function pbTplDraw() {
     if (!$('pbs-tpl')) return;
-    const own = !window.isCoachRole(), d = xt.data;
-    let html = '<p class="cpm-h">Template saya</p>' + (progTemplates.length ? pbList(progTemplates.map((t, i) => '<div class="pb-tpl">' + pbRow('bookmark', t.name, t.days + ' hari, ' + t.items + ' gerakan', 'window.pbTplUse(' + i + ')') +
-      (own ? '<button type="button" class="icon-btn plain" aria-label="Hapus template ' + h(t.name) + '" onclick="window.programDeleteTemplate(' + i + ')">' + icon('trash-2') + '</button>' : '') + '</div>').join('')) : '<p class="pb-hint">' + h(pbt.err || 'Belum ada template sendiri.') + '</p>');
+    const own = !window.isCoachRole(), d = xt.data, words = pbt.q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = s => { const x = s.toLowerCase(); return words.every(w => x.indexOf(w) !== -1); };
+    const mine = progTemplates.map((t, i) => ({ t: t, i: i })).filter(x => hit(x.t.name + ' ' + x.t.days + ' hari'));
+    let html = words.length && !mine.length && d ? '' : '<p class="cpm-h">Template saya</p>' + (mine.length ? pbList(mine.map(({ t, i }) => '<div class="pb-tpl">' + pbRow('bookmark', t.name, t.days + ' hari, ' + t.items + ' gerakan', 'window.pbTplUse(' + i + ')') +
+      (own ? '<button type="button" class="icon-btn plain" aria-label="Hapus template ' + h(t.name) + '" onclick="window.programDeleteTemplate(' + i + ')">' + icon('trash-2') + '</button>' : '') + '</div>').join('')) : '<p class="pb-hint">' + h(pbt.err || (progTemplates.length ? 'Tidak ada template yang cocok.' : 'Belum ada template sendiri.')) + '</p>');
     if (d) {
       const opt = (o, sel) => Object.keys(o).map(k => '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + h(o[k]) + '</option>').join(''), eq = {};
       d.profiles.forEach(p => { eq[p] = XT_EQ[p] || p; });
-      const list = d.templates.filter(t => (!pbt.lv || t.level === pbt.lv) && t.equip.indexOf(pbt.eq) !== -1);
-      html += '<p class="cpm-h pb-gap">' + h(window.xtLabel()) + '</p><div class="pb-two"><select class="select" aria-label="Level" onchange="window.pbTplSet(\'lv\',this.value)"><option value="">Semua level</option>' + opt(XT_LV, pbt.lv) + '</select>' +
+      // Saat mencari, template untuk alat lain ikut tampil (alatnya tertulis) dan dimuat dengan alatnya sendiri.
+      const list = d.templates.filter(t => (!pbt.lv || t.level === pbt.lv) && (words.length ? hit(t.title + ' ' + xtMeta(t)) : t.equip.indexOf(pbt.eq) !== -1));
+      html += '<p class="cpm-h' + (html ? ' pb-gap' : '') + '">' + h(window.xtLabel()) + '</p><div class="pb-two"><select class="select" aria-label="Level" onchange="window.pbTplSet(\'lv\',this.value)"><option value="">Semua level</option>' + opt(XT_LV, pbt.lv) + '</select>' +
         '<select class="select" aria-label="Alat" onchange="window.pbTplSet(\'eq\',this.value)">' + opt(eq, pbt.eq) + '</select></div>' +
-        (list.length ? pbList(list.map(t => pbRow('layout-grid', t.title, xtMeta(t), 'window.pbXnkUse(\'' + h(t.id) + '\')')).join('')) : '<p class="pb-hint">Tidak ada template untuk pilihan ini.</p>');
+        (list.length ? pbList(list.map(t => pbRow('layout-grid', t.title, xtMeta(t) + (t.equip.indexOf(pbt.eq) === -1 ? ' · ' + (XT_EQ[t.equip[0]] || t.equip[0]) : ''), 'window.pbXnkUse(\'' + h(t.id) + '\')')).join('')) : '<p class="pb-hint">' + (words.length ? 'Tidak ada template yang cocok.' : 'Tidak ada template untuk pilihan ini.') + '</p>');
     }
     setHTML('pbs-tpl', html);
   }
+  // Mengetik = cari di semua level (pilihan level kembali ke "Semua level").
+  window.pbTplFind = function (q) {
+    const sh = $('sheet-prog');   // lembar tidak mengecil saat mengetik, jadi kotak cari tidak bergeser
+    if (!sh.style.minHeight) sh.style.minHeight = 'min(' + sh.offsetHeight + 'px, calc(100dvh - 24px - var(--sa-t) - var(--kb)))';
+    pbt.q = q.trim(); if (pbt.q) pbt.lv = ''; if (progTplAt || xt.data) pbTplDraw();
+  };
   window.pbTplSet = function (k, v) { pbt[k] = v; pbTplDraw(); };
   window.pbTplUse = function (i) {
     const t = progTemplates[i]; if (!t) return;
@@ -22443,9 +22469,9 @@ window.trDeep = function trDeep(v) {
     pbReplace('template ' + t.name, pfFrom(t.program), 'Template "' + t.name + '" dimuat.');
   };
   window.pbXnkUse = function (id) {
-    const me = progMember, t = xt.data.templates.find(x => x.id === id) || {};
+    const me = progMember, t = xt.data.templates.find(x => x.id === id) || {}, eq = !t.equip || t.equip.indexOf(pbt.eq) !== -1 ? pbt.eq : t.equip[0];
     setHTML('pbs-tpl', '<p class="pb-hint">Memuat ' + h(t.title) + '…</p>');
-    adminCall('getXnkTemplates', { id: id, equip: pbt.eq }).then(function (d) {
+    adminCall('getXnkTemplates', { id: id, equip: eq }).then(function (d) {
       if (progMember !== me || !$('pbs-tpl') || $('sheet-prog').classList.contains('hide')) return;
       const days = pfFrom(d.preview.days), warn = pbAvoidText(days, pbTags(me));
       if (!days.length) { pbTplDraw(); window.showToast('Tidak ada alat untuk template ini.'); return; }
@@ -23190,5 +23216,114 @@ window.trDeep = function trDeep(v) {
       optimistic({ q: { mode: 'admin', fn: 'rejectCoachChange', args: [id] }, label: 'Tolak ganti coach', ok: 'Permintaan ditolak.',
         undo: function () { window.coachReqs = prev; window.updateUI(); } });
     }, { title: 'Tolak permintaan?', confirmText: 'Tolak', variant: 'danger' });
+  };
+  // ── Lanjut dari layar terakhir (T-3680, pemilik 2026-12-25) ─────────────────────────────────────────────────────────────
+  // Panel coach dan portal klien. Aplikasi dibuka lagi (dimatikan Android, dimuat ulang) sebelum 1 jam = layar terakhir:
+  // halaman, klien / sesi yang terbuka, tab, bagian, posisi gulir. Sesudah 1 jam = beranda. Aplikasi yang tetap hidup di
+  // latar belakang tidak dimuat ulang sama sekali; kembali sesudah 1 jam pindah ke beranda, kecuali latihan yang berjalan
+  // atau lembar isian masih terbuka. Yang disimpan (xnk_lanjut) hanya nama layar dan ID, terikat sidik login; layar dari
+  // notifikasi (?buka=) menang. Lembar isian tidak dibuka ulang sesudah aplikasi dimatikan.
+  const LJ_KEY = 'xnk_lanjut', LJ_MAX = 3600000, LJ_WL_MAX = 12 * 3600000;
+  const lj = { away: 0, t: 0, ready: false };
+  const ljYmd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const ljDate = t => { const p = /^(\d{4})-(\d\d)-(\d\d)$/.exec(t || ''); return p ? new Date(+p[1], p[2] - 1, +p[3]) : null; };
+  function ljScope() {
+    const t = _lsGet(ui.mode === 'admin' ? ADMIN_TOKEN_KEY : MEMBER_TOKEN_KEY);
+    return t ? ui.mode + ':' + tokenSig(t) : '';
+  }
+  const ljIn = () => ui.mode === 'admin' ? !!window.currentView && $('admin-login').classList.contains('hide') : !!window.publicLoggedMember;
+  function ljSave() {
+    clearTimeout(lj.t);
+    const sc = ljScope();
+    if (!lj.ready || !sc || !ljIn() || window.currentView === 'public-login') return;
+    const d = ui.detail && ui.detail.indexOf('tmp-') === -1 ? ui.detail : '', main = $('main-scroll-area'), body = $('detail-body');
+    _lsSet(LJ_KEY, JSON.stringify({
+      v: 1, sc: sc, at: Date.now(), view: window.currentView, detail: d, y: main ? main.scrollTop : 0, dy: d && body ? body.scrollTop : 0,
+      cp: d && ui.cpTab ? ui.cpTab.name : '', cpSeg: /^client:/.test(d) ? cpPgSegOf(d.slice(7)) : '', pg: pgSeg,
+      ct: (window.ui && window.ui.coachTab) || '', fin: fin.tab, set: setState.open || '',
+      date: ljYmd(ui.selectedDate), month: ljYmd(ui.calMonth), mode: ui.schedMode, wl: ui.wlOn && wl && !wl.loading ? wlKey(wl.scope) : ''
+    }));
+  }
+  function ljRead() {
+    let s = null;
+    try { s = JSON.parse(_lsGet(LJ_KEY) || 'null'); } catch (e) {}
+    return s && s.v === 1 && s.sc && s.sc === ljScope() && VIEWS.indexOf(s.view) !== -1 ? s : null;
+  }
+  function ljScroll(s) {
+    let touched = false;
+    const mark = function () { touched = true; }, evs = ['pointerdown', 'wheel', 'keydown'];
+    evs.forEach(function (k) { window.addEventListener(k, mark, { once: true, passive: true }); });
+    const go = function () {
+      if (touched || window.currentView !== s.view) return;
+      const m = $('main-scroll-area'), b = $('detail-body');
+      if (m && s.y) m.scrollTop = s.y;
+      if (b && s.dy && ui.detail === s.detail) b.scrollTop = s.dy;
+    };
+    [60, 700].forEach(function (ms) { setTimeout(go, ms); });
+  }
+  function ljDetail(s) {
+    const i = s.detail.indexOf(':'), kind = i < 0 ? s.detail : s.detail.slice(0, i), id = i < 0 ? '' : s.detail.slice(i + 1);
+    if (kind === 'client' && (window.members || []).some(m => String(m.id) === id)) {
+      window.openProfile(id);
+      if (s.cp) window.cpTab(s.cp);
+      if (s.cpSeg) window.cpPgSeg(s.cpSeg);
+    } else if (kind === 'session' && schedById(id)) window.openScheduleDetail(id);
+    else if (kind === 'coach' && coachList().some(c => String(c.id) === id)) window.openCoachProfile(id);
+    else if (kind === 'hours') window.openHoursPage();
+    else if (kind === 'bill' && fin.data && finBillById(id)) window.finOpenBill(id);
+  }
+  // Bagian Pengaturan butuh datanya dulu (salinan di perangkat, atau jawaban server).
+  function ljSettings(id, n) {
+    if (window.currentView !== 'settings' || setState.open === id || (n && isPhone() && setState.open)) return;
+    if (setState.data) { window.settingsOpen(id); return; }
+    if (n < 40) setTimeout(function () { ljSettings(id, n + 1); }, 250);
+  }
+  /** Layar pertama setelah aplikasi dimuat: layar terakhir bila ditinggal kurang dari 1 jam, selain itu home. */
+  function ljStart(home) {
+    const s = /[?&]buka=/.test(location.search) || lj.ready ? null : ljRead(), age = s ? Date.now() - s.at : 0;
+    lj.ready = true;
+    const fresh = !!s && age >= 0 && age < LJ_MAX;
+    try {
+      if (fresh) {
+        ui.selectedDate = ljDate(s.date) || ui.selectedDate; ui.calMonth = ljDate(s.month) || ui.calMonth;
+        if (s.mode) ui.schedMode = s.mode;
+        if (s.pg) pgSeg = s.pg;
+        window.navigate(s.view);
+        if (s.view === 'coaches' && s.ct) window.coachTab(s.ct);
+        if (s.view === 'finance' && s.fin && s.fin !== 'home' && FIN_SECTIONS.some(x => x[0] === s.fin) && !finSecLocked(s.fin)) window.finTab(s.fin);
+        if (s.view === 'settings' && s.set && SET_SECTIONS.some(x => x[0] === s.set)) ljSettings(s.set, 0);
+        if (s.detail && ui.mode === 'admin') ljDetail(s);
+        ljScroll(s);
+      } else window.navigate(home);
+    } catch (e) { console.error(e); window.navigate(home); }
+    if (s && s.wl && age >= 0 && age < LJ_WL_MAX && _lsGet(s.wl)) window.wlResume(s.wl);
+  }
+  // Kembali ke aplikasi yang masih hidup sesudah lebih dari 1 jam.
+  function ljBack() {
+    const away = lj.away ? Date.now() - lj.away : 0;
+    lj.away = 0;
+    if (away < LJ_MAX || !ljIn() || window.currentView === 'public-login') return;
+    if (ui.sheetOn || ui.wlOn || ui.bkOn || ui.guideOn || ui.tourOn || setState.dirty || !$('modal-confirm').classList.contains('hide')) return;
+    window.closeDetail();
+    ui.selectedDate = today0(); ui.calMonth = today0(); ui.calMonth.setDate(1);
+    window.navigate(ui.mode === 'admin' ? 'dashboard' : 'public-dashboard');
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') { ljSave(); lj.away = Date.now(); } else ljBack();
+  });
+  window.addEventListener('pagehide', function () { ljSave(); });
+  // Cadangan: Android bisa mematikan aplikasi sebelum penyimpanan terakhir tertulis.
+  document.addEventListener('click', function () { clearTimeout(lj.t); lj.t = setTimeout(ljSave, 600); }, { passive: true });
+
+  /**
+   * Tombol / gerakan kembali di aplikasi Android (WebActivity.onBackPressed). 1 = satu langkah kembali sudah dilakukan di
+   * sini, 2 = sudah di beranda (aplikasi disembunyikan, tetap hidup), 0 = belum masuk (perilaku biasa).
+   */
+  window.xnkBack = function () {
+    if (!$('modal-confirm').classList.contains('hide')) { window.closeConfirmModal(); return 1; }
+    const st = history.state || {};
+    if (isPhone() && (bkPos(st) > 0 || st.xnkSet || st.xnkFin)) { history.back(); return 1; }
+    if (bkLevels() > 0) { bkCloseTop(); return 1; }
+    return ljIn() && ljScope() ? 2 : 0;
   };
 })();
