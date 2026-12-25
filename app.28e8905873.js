@@ -3037,7 +3037,7 @@
     return 0;
   }
   // Klien dengan 2 coach aktif atau lebih: coach yang dipilih untuk booking ('' = solo / belum dipilih).
-  const slotCoach = () => (window.isPublicView && !window.isSoloCoach() && window.coaches.length > 1) ? String(ui.bookCoach || '') : '';
+  const slotCoach = () => (window.isPublicView && !window.isSoloCoach() && window.coaches.length > 1) ? String((window.currentView === 'calendar' && !ui.bkOn ? window.gcView() : window.gcOwn()) || ui.bookCoach || '') : '';
   const slotsAtNow = () => { const c = slotCoach(); return c ? (window.openSlotsAtByCoach[c] || 0) : window.openSlotsAt; };
   window.loadAllData = function () {
     setTimeout(function () { if (window.obFlush) window.obFlush(); }, 1500);
@@ -3066,6 +3066,7 @@
       if (b && 'plan' in b && window.setAdminPlan) window.setAdminPlan(b.plan);   // Fase AF
       if (b && Array.isArray(b.holds) && !window.wqStale(snap)) window.holds = b.holds;   // Fase AD1
       if (b && 'dataRequests' in b && !window.wqStale(snap)) window.dataReqs = b.dataRequests;   // T-3187 (tidak disimpan di salinan admin)
+      if (b && Array.isArray(b.coachReqs) && !window.wqStale(snap)) window.coachReqs = b.coachReqs;   // GantiCoach.gs (alasan klien: tidak disimpan di perangkat)
       if (b && 'bell' in b && window.nbSetInfo) window.nbSetInfo(b.bell);   // Fase AL Wave 3: angka lonceng
       if (b && 'pageUrl' in b) window.pageUrl = b.pageUrl || '';   // 2026-12-18: halaman publik coach (Coach → Profil → Bagikan halaman saya)
       if (b) window.lockOn = b.lockOn === true;   // Fase AH: saklar utama (tanpa field = Library lama = mati)
@@ -3230,7 +3231,7 @@
         v: 1, th: tokenSig(token), at: Date.now(), profile: window.publicLoggedMember, schedules: window.schedules.filter(s => !window.isTmpId(s.id)), coaches: window.coaches,
         priceList: window.priceListData, hours: DAY_HOURS, horizon: window.bookingHorizonDays, cutoff: window.rescheduleCutoffHours,
         infoLatest: window.infoLatest || '', feedback: window.myFeedback ? { enabled: window.myFeedback.enabled, pending: window.myFeedback.pending, pkgEval: window.myFeedback.pkgEval } : null,
-        more: portalMoreRaw, moreAt: portalMoreAt, hold: window.myHold || null, dataReq: window.myDataReq || null, lockOn: window.lockOn === true, locks: window.myLocks || null
+        more: portalMoreRaw, moreAt: portalMoreAt, hold: window.myHold || null, dataReq: window.myDataReq || null, coachReq: window.myCoachReq || null, lockOn: window.lockOn === true, locks: window.myLocks || null
       }));
     } catch (e) {}
     offlineSnapSoon();
@@ -3251,6 +3252,7 @@
       if (!c || c.v !== 1 || c.th !== tokenSig(token) || !c.profile || !Array.isArray(c.schedules)) { if (c) _lsSet(PORTAL_CACHE_KEY, null); return false; }
       window.publicLoggedMember = c.profile;
       window.myHold = c.hold || null;
+      window.myCoachReq = c.coachReq || null;
       window.myDataReq = c.dataReq || null;   // T-3187
       window.lockOn = c.lockOn === true; window.myLocks = c.lockOn === true ? (c.locks || null) : null;   // Fase AH
       window.schedules = normalizeSchedules(c.schedules);
@@ -3373,6 +3375,7 @@
     if (window.pushOnBootstrap) window.pushOnBootstrap(b.pushKey);   // Fase X
     window.myFeedback = { enabled: b.feedbackEnabled !== false, pending: b.pendingRating || null, pkgEval: !!(b.packageEval && b.packageEval.eligible), stars: 0, scheduleId: '' };
     if (b.profile) window.myHold = b.hold || null;   // Fase AD1
+    if (b.profile) window.myCoachReq = b.coachReq || null;   // GantiCoach.gs
     if (b.profile) window.myDataReq = b.dataReq || null;   // T-3187
     if (b.profile && window.liveSet) window.liveSet(b.live || null, 'portal');   // T-3184: sinyal langsung (hanya di mesin Supabase)
     if (b.coachStatus && b.coachStatus.status) { window.myCoachStatus = b.coachStatus; if (portalMoreRaw) portalMoreRaw.coachStatus = b.coachStatus; renderCoachStatusChip(); }
@@ -3409,11 +3412,13 @@
     if (slot.at && Date.now() - Number(slot.at) > 30 * 60000) return;   // pilihan lama dari Landing (> 30 menit)
     const p = slot.date.split('-').map(Number);
     if (!(wibAt(slot.date, slot.time) > new Date())) return;
+    const other = window.gcOwn() && slot.coachId && String(slot.coachId) !== window.gcOwn();   // jam coach lain: Jadwal menampilkan jam coach itu, booking tetap lewat permintaan
+    if (other) window.gcLook(slot.coachId, true);
     if (slot.coachId && window.coaches.some(c => String(c.id) === String(slot.coachId))) ui.bookCoach = String(slot.coachId);
     ui.selectedDate = new Date(p[0], p[1] - 1, p[2]);
     ui.calMonth = new Date(p[0], p[1] - 1, 1);
     window.navigate('calendar');
-    window.bookSlot(slot.date, slot.time);
+    if (!other) window.bookSlot(slot.date, slot.time);
   }
 
   function loadRevenue() {
@@ -3539,6 +3544,7 @@
     html += '<div class="dash-grid stagger">';
     html += renewalsCardHtml();
     html += window.holdReqCardHtml();   // Fase AD1: hanya tampil bila ada permintaan cuti
+    html += window.gcReqCardHtml();   // permintaan ganti coach (pemilik)
     html += window.dqCardHtml ? window.dqCardHtml() : '';   // T-3187: hapus akun / perbaikan data yang menunggu
 
     // Sesi berikutnya (kartu hitam)
@@ -3839,12 +3845,14 @@
   function renderSchedule() {
     const el = $('view-calendar');
     const pub = window.isPublicView;
+    const own = pub ? window.gcOwn() : '';
+    if (own) ui.bookCoach = own;
     const isDesk = window.innerWidth >= 1024;
     if (ui.schedMode === 'week' && (pub || !isDesk)) ui.schedMode = 'month';
     let html = '<div class="page-head"><div><h2 class="page-title">Jadwal</h2><p class="page-sub">' +
       (pub ? 'Pilih tanggal untuk melihat jam yang masih kosong.' : 'Kelola semua sesi latihan klien.') + '</p></div>' +
       '<div class="row" style="flex-wrap:wrap">' +
-      (window.isSoloCoach() ? '' : '<select class="select" id="calendar-coach-filter" style="width:auto;min-height:44px" onchange="' + (window.isPublicView ? 'window.pickBookCoach(this.value)' : 'window.setCoachFilter(this.value)') + '" aria-label="' + (window.isPublicView ? 'Pilih coach' : 'Filter coach') + '">' + coachFilterOptions() + '</select>') +
+      (own ? window.gcRowHtml() : window.isSoloCoach() ? '' : '<select class="select" id="calendar-coach-filter" style="width:auto;min-height:44px" onchange="' + (window.isPublicView ? 'window.pickBookCoach(this.value)' : 'window.setCoachFilter(this.value)') + '" aria-label="' + (window.isPublicView ? 'Pilih coach' : 'Filter coach') + '">' + coachFilterOptions() + '</select>') +
       (!pub ? '<div class="seg only-desktop" id="sched-seg"><span class="seg-thumb"></span><button type="button" class="' + (ui.schedMode === 'month' ? 'active' : '') + '" onclick="window.setSchedMode(\'month\')">Bulan</button><button type="button" class="' + (ui.schedMode === 'week' ? 'active' : '') + '" onclick="window.setSchedMode(\'week\')">Minggu</button></div>' : '') +
       '<button type="button" class="btn btn-primary only-desktop" onclick="' + (pub ? 'window.handleFabClick()' : 'window.quickAction(\'booking\')') + '">' + icon('calendar-plus') + 'Booking</button>' +
       '</div></div>';
@@ -3980,6 +3988,7 @@
     }
     scheduleHourRedraw();
     if (me && !window.openSlotsByDate) return html + '<div class="notice" role="status">' + icon('clock') + '<div class="grow"><p class="li-title">Memuat jam kosong…</p></div></div>' + skel(2, true);
+    html += window.gcLookHtml();
     const slotMap = window.openSlotsByDate;
     const slotDates = slotMap ? Object.keys(slotMap).sort() : [];
     // Lewat batas booking: belum ada jam yang dibuka, jadi tidak ada kisi jam.
@@ -3990,17 +3999,20 @@
     const multi = !window.isSoloCoach() && window.coaches.length > 1;
     if (multi && me) {
       // Dua coach aktif atau lebih: pilih coach (dropdown di atas) dulu, baru jam. Jam kosong dihitung per coach di server.
+      if (window.gcOwn()) ui.bookCoach = window.gcOwn();   // booking tetap dengan coach sendiri; jam coach lain hanya dilihat (gcView)
       if (!ui.bookCoach) return html + '<div class="notice">' + icon('user-round') + '<div class="grow"><p class="li-title">Pilih coach dulu</p><p class="li-sub">Pilih coach di dropdown atas, lalu jam kosongnya akan muncul.</p></div></div>';
     }
+    const seen = multi && me ? window.gcView() || String(ui.bookCoach) : '';   // coach yang jamnya sedang ditampilkan
+    const look = !!seen && window.gcOther(seen);
     const coachCount = ui.coachFilter === 'ALL' ? Math.max(1, window.coaches.length) : 1;
-    const byCoach = multi && me ? window.openSlotsByCoachMap[ui.bookCoach] : null;
+    const byCoach = multi && me ? window.openSlotsByCoachMap[seen] : null;
     const now = new Date();
     let slots = '';
     let free = 0;
     // T-3504: hari coach dengan lama sesi sendiri menampilkan jam mulainya (08.00, 08.45, …); coach per jam tetap jam bulat.
     const engMap = multi && me ? byCoach : window.openSlotsByDate;
     const eng = engMap && engMap[ymd(day)];
-    const stepDay = stepMap(multi && me ? String(ui.bookCoach) : '')[ymd(day)];
+    const stepDay = stepMap(seen)[ymd(day)];
     let times = [];
     if (stepDay) times = Object.keys(stepDay).sort();
     else studioRanges(DAY_HOURS[day.getDay()]).forEach(function (r) { for (let hh = r[0]; hh < r[1]; hh++) times.push(pad(hh) + ':00'); });
@@ -4025,11 +4037,11 @@
       if (isMine) slots += '<button type="button" class="slot mine" disabled>' + icon('check', 'style="width:14px;height:14px"') + label + '</button>';
       else if (past) slots += '<button type="button" class="slot past" disabled aria-label="' + label + ' sudah lewat">' + label + '</button>';
       else if (taken) slots += '<button type="button" class="slot taken" disabled aria-label="' + label + ' penuh">' + label + '</button>';
-      else { free++; slots += '<button type="button" class="slot" onclick="window.bookSlot(\'' + ymd(day) + '\',\'' + t + '\')" aria-label="Booking jam ' + label + '">' + label + '</button>'; }
+      else { free++; slots += '<button type="button" class="slot" onclick="' + (look ? 'window.gcOpen(\'' + h(seen) + '\')' : 'window.bookSlot(\'' + ymd(day) + '\',\'' + t + '\')') + '" aria-label="' + (look ? 'Kosong jam ' : 'Booking jam ') + label + '">' + label + '</button>'; }
     });
     const at = slotsAtNow();
     const fresh = at ? ' · diperbarui ' + fmtTime(new Date(at)) : '';
-    html += '<div class="row-between" style="margin:6px 0 10px;gap:10px"><p class="eyebrow">Pilih jam</p><span class="li-sub num" id="slots-meta">' + free + ' jam kosong' + fresh + '</span></div>' +
+    html += '<div class="row-between" style="margin:6px 0 10px;gap:10px"><p class="eyebrow">' + (look ? 'Jam kosong' : 'Pilih jam') + '</p><span class="li-sub num" id="slots-meta">' + free + ' jam kosong' + fresh + '</span></div>' +
       '<div class="slot-grid stagger">' + slots + '</div>' +
       '<div class="row" style="gap:16px;margin-top:14px;flex-wrap:wrap" aria-hidden="true">' +
         '<span class="li-sub row" style="gap:6px"><span class="slot swatch"></span>Kosong</span>' +
@@ -4046,9 +4058,9 @@
     if (need) $(selectId).innerHTML = '<option value="">Pilih coach…</option>' + window.coaches.map(c => '<option value="' + h(String(c.id)) + '">' + h(c.name) + '</option>').join('');
     return need;
   }
-  window.setBookCoach = function (id) { if (!window.isSoloCoach()) ui.bookCoach = String(id || ''); };
+  window.setBookCoach = function (id) { if (!window.isSoloCoach()) ui.bookCoach = window.gcOwn() || String(id || ''); };
   window.pickBookCoach = function (id) {
-    ui.bookCoach = String(id || '');
+    ui.bookCoach = window.gcOwn() || String(id || '');
     renderView('calendar', { animate: false });
     // Jam kosong coach ini sudah ikut bootstrap; server hanya ditanya kalau datanya lebih dari 2 menit.
     if (ui.bookCoach && window.refreshOpenSlots) window.refreshOpenSlots();
@@ -4343,7 +4355,9 @@
     // Klien dengan 2 coach aktif atau lebih wajib memilih coach di setiap booking.
     const coachField = $('sch-coach-field');
     const needCoach = window.isPublicView && !window.isSoloCoach() && window.coaches.length > 1;
-    coachField.classList.toggle('hide', !needCoach);
+    const own = needCoach ? window.gcOwn() : '';   // coach tetap: tidak dipilih lagi
+    if (own) ui.bookCoach = own;
+    coachField.classList.toggle('hide', !needCoach || !!own);
     if (needCoach) {
       $('sch-coach').innerHTML = '<option value="">Pilih coach…</option>' + window.coaches.map(c => '<option value="' + h(String(c.id)) + '">' + h(c.name) + '</option>').join('');
       $('sch-coach').value = window.coaches.some(c => String(c.id) === String(ui.bookCoach)) ? String(ui.bookCoach) : '';
@@ -4747,6 +4761,7 @@
 
   // Sesi milik klien dari jawaban server (jam yang sudah dibulatkan server, bukan jam ketikan).
   function addOwnBooking(res, data, member) {
+    window.gcKeep(res.coachId, res.coachName);
     const row = Object.assign({ memberId: member.id, title: member.name, notes: data.notes, status: 'unread', coachId: res.coachId || '', coachName: res.coachName || '' },
       res.schedule || { id: res.id, start: data.start, end: data.end });
     if (!row.id) return null;
@@ -4921,6 +4936,7 @@
         if (res.status === 'conflict') { showSeriesConflict(form, res, base, rule); window.updateUI(); return; }
         hideChecking(form);
         addSeriesItems(res, base);
+        window.gcKeep(base.coachId);
         window.closeModal();
         window.updateUI();
         window.showToast(seriesDoneText(res));
@@ -4928,7 +4944,7 @@
       },
       function (res) {
         if (res.status === 'conflict') window.showToast(seriesConflictText(res) + '. Pilih jam lain di Jadwal.', 'calendar-x');
-        else { addSeriesItems(res, base); window.showToast(seriesDoneText(res)); }
+        else { addSeriesItems(res, base); window.gcKeep(base.coachId); window.showToast(seriesDoneText(res)); }
         window.updateUI();
       });
   }
@@ -4971,8 +4987,9 @@
     if (!window.isPublicView && window.pkHeldStop && window.pkHeldStop(member.id)) return;
     data.memberId = member.id; data.memberName = member.name; data.phone = member.phone;
     const isClient = window.isPublicView;
-    if (isClient && !$('sch-coach-field').classList.contains('hide')) {
-      data.coachId = $('sch-coach').value;
+    const own = isClient ? window.gcOwn() : '';
+    if (own || (isClient && !$('sch-coach-field').classList.contains('hide'))) {
+      data.coachId = own || $('sch-coach').value;
       if (!data.coachId) { window.showToast('Pilih coach dulu.'); $('sch-coach').focus(); return; }
       ui.bookCoach = data.coachId;
     }
@@ -9652,10 +9669,10 @@
     if (!list.length) return '';
     return '<div class="span-12 card" id="renewals-card"><div class="section-head"><h3 class="section-title">Minta perpanjang</h3><span class="pill num">' + list.length + '</span></div><div class="list">' +
       list.map(function (r) {
-        return '<div class="list-item" style="flex-wrap:wrap;gap:10px" data-renewal="' + h(r.id) + '"><div class="grow" style="min-width:0"><p class="li-title truncate">' + h(r.name) + '</p>' +
-          '<p class="li-sub">' + h(r.packageName) + ' · ' + h(formatRp(r.harga)) + ' · ' + h(fmtShort(new Date(r.createdAt))) + '</p></div>' +
-          '<div class="row" style="gap:8px"><button type="button" class="btn btn-outline" onclick="window.renewalDecide(\'' + h(r.id) + '\', false)">Tolak</button>' +
-          '<button type="button" class="btn btn-primary" onclick="window.renewalDecide(\'' + h(r.id) + '\', true)">' + icon('check') + 'Setujui</button></div></div>';
+        return '<div class="list-item" style="flex-wrap:wrap;gap:10px" data-renewal="' + h(r.id) + '"><div class="grow' + (window.gcRenewTo(r) ? ' gc-req' : '') + '" style="min-width:0"><p class="li-title truncate">' + h(r.name) + '</p>' +
+          '<p class="li-sub">' + h(r.packageName) + ' · ' + h(formatRp(r.harga)) + ' · ' + h(fmtShort(new Date(r.createdAt))) + '</p>' + window.gcRenewHtml(r) + '</div>' +
+          (window.gcRenewLocked(r) ? '<span class="li-sub">Menunggu pemilik</span></div>' : '<div class="row' + (window.gcRenewTo(r) ? ' gc-act' : '') + '" style="gap:8px"><button type="button" class="btn btn-outline" onclick="window.renewalDecide(\'' + h(r.id) + '\', false)">Tolak</button>' +
+          '<button type="button" class="btn btn-primary" onclick="window.renewalDecide(\'' + h(r.id) + '\', true)">' + icon('check') + 'Setujui</button></div></div>');
       }).join('') + '</div><p class="hint" style="margin-top:8px">Setujui setelah pembayaran diterima: sesi klien direset sesuai paket dan transaksi dicatat.</p></div>';
   }
   window.loadRenewals = function () {
@@ -9666,7 +9683,7 @@
     const r = (window.renewals || []).find(x => x.id === id);
     if (!r) return;
     const msg = approve
-      ? 'Setujui perpanjangan <b>' + h(r.name) + '</b> (' + h(r.packageName) + ')? Sesi klien direset ke paket baru dan transaksi dicatat. Pastikan pembayaran sudah diterima.'
+      ? 'Setujui perpanjangan <b>' + h(r.name) + '</b> (' + h(r.packageName) + ')? Sesi klien direset ke paket baru dan transaksi dicatat. Pastikan pembayaran sudah diterima.' + window.gcRenewHtml(r)
       : 'Tolak permintaan perpanjang <b>' + h(r.name) + '</b>? Data klien tidak berubah.';
     window.showConfirmModal(msg, function () {
       // Antrean simpan (nomor pesanan + catatan Idem): kartu hilang sekarang; sesi & transaksi baru dimuat setelah server selesai.
@@ -11741,7 +11758,8 @@
       (kp.length || rvStat ? '<div class="ih-stats ch-stats">' + kp.map(k => '<div class="ih-stat"><b>' + h(String(k[0]).replace('.', ',')) + '</b><span>' + h(k[1]) + '</span></div>').join('') + rvStat + '</div>' : '');
     if (!opts.preview) {
       html += '<div class="btn-row ch-acts"><button type="button" class="btn btn-inverse" data-coach="' + h(c.id) + '" onclick="window.contactPublicCoach(this.getAttribute(\'data-coach\'))">' + icon('message-circle') + 'Chat WA</button>' +
-        '<button type="button" class="btn btn-ghost-ink" onclick="' + 'window.setBookCoach(\'' + h(String(c.id)) + '\');' + (opts.inSheet ? 'window.closeModal();setTimeout(window.handleFabClick,300)' : 'window.handleFabClick()') + '">' + icon('calendar-plus') + 'Booking</button></div>';
+        (window.gcOther(c.id) ? '<button type="button" class="btn btn-ghost-ink" data-coach="' + h(String(c.id)) + '" onclick="window.gcOpen(this.getAttribute(\'data-coach\'))">' + icon('repeat') + 'Minta ganti</button></div>' :
+        '<button type="button" class="btn btn-ghost-ink" onclick="' + 'window.setBookCoach(\'' + h(String(c.id)) + '\');' + (opts.inSheet ? 'window.closeModal();setTimeout(window.handleFabClick,300)' : 'window.handleFabClick()') + '">' + icon('calendar-plus') + 'Booking</button></div>');
     }
     html += '</div>';
     // Slot kosong
@@ -11756,7 +11774,7 @@
           if (t > now) picks.push([d, tm, t]);
         });
       });
-      if (picks.length) html += section('calendar-clock', 'Slot kosong terdekat', '<div class="coach-slots">' + picks.map(x => '<button type="button" class="slot" onclick="window.setBookCoach(\'' + h(String(c.id)) + '\');window.bookSlot(\'' + x[0] + '\',\'' + x[1] + '\')">' + h(fmtShort(x[2])) + ' · ' + x[1].replace(':', '.') + '</button>').join('') + '</div>');
+      if (picks.length) html += section('calendar-clock', 'Slot kosong terdekat', '<div class="coach-slots">' + picks.map(x => '<button type="button" class="slot" onclick="' + (window.gcOther(c.id) ? 'window.gcOpen(\'' + h(String(c.id)) + '\')' : 'window.setBookCoach(\'' + h(String(c.id)) + '\');window.bookSlot(\'' + x[0] + '\',\'' + x[1] + '\')') + '">' + h(fmtShort(x[2])) + ' · ' + x[1].replace(':', '.') + '</button>').join('') + '</div>');
     }
     if (rt && window.rvCardHtml) html += window.rvCardHtml(rt, c.id, { preview: !!opts.preview });   // Fase AK: sesudah Slot kosong
     // Tentang
@@ -14462,6 +14480,7 @@
     }
     return { hours: hours, first: first };
   }
+  const bkWeekText = wk => wk.hours ? wk.hours + ' jam kosong dalam 7 hari' + (wk.first ? ', paling cepat ' + h(wk.first) : '') : 'Belum ada jam kosong 7 hari ini';
   function bkFreeHours(date) { if (window.myHoldBlocks && window.myHoldBlocks(date)) return []; const f = bkMap()[date] || {}; return Object.keys(f).filter(t => f[t] > 0).sort(); }
   const bkDayLabel = date => { const p = date.split('-').map(Number); return fmtDate(new Date(p[0], p[1] - 1, p[2])); };
   window.bkOpen = function (opts) {
@@ -14476,9 +14495,9 @@
       const cutoff = window.rescheduleCutoffHours != null ? Number(window.rescheduleCutoffHours) : 2;
       if ((new Date(old.start) - new Date()) / 3600000 < cutoff) { window.showToast('Ubah jadwal paling lambat ' + cutoff + ' jam sebelum sesi. Hubungi coach lewat WhatsApp.', 'clock'); return; }
     }
-    const multi = bkMulti();
-    Object.assign(bkx, { steps: (multi && !old ? ['coach'] : []).concat(['hari', 'jam', 'cek']), i: 0, repeat: false, resched: old ? String(old.id) : '',
-      coach: multi ? String((old && old.coachId) || ui.bookCoach || '') : '', date: opts.date || '', time: opts.time || '' });
+    const multi = bkMulti(), own = multi ? window.gcOwn() : '';   // coach tetap: langkah Coach dilewati
+    Object.assign(bkx, { steps: (multi && !old && !own ? ['coach'] : []).concat(['hari', 'jam', 'cek']), i: 0, repeat: false, resched: old ? String(old.id) : '',
+      coach: multi ? String((old && old.coachId) || own || ui.bookCoach || '') : '', date: opts.date || '', time: opts.time || '' });
     if (bkx.date && bkx.time) bkx.i = bkx.steps.indexOf('cek');
     // Fase AE: langkah coach selalu tampil dulu (coach klien sudah terpilih), supaya jadwal semua coach terlihat.
     bkx.month = (bkx.date || wibParts(new Date()).date).slice(0, 7);
@@ -14561,7 +14580,7 @@
   function bkDrawDesk() {
     const me = window.publicLoggedMember, old = bkx.resched ? schedById(bkx.resched) : null;
     const total = Number(me.totalSessions) || 0, rem = Math.max(0, total - (Number(me.usedSessions) || 0));
-    const coaches = bkMulti() && !old ? '<div class="bk-coaches" role="radiogroup" aria-label="Coach">' + window.coaches.map(function (c) {
+    const coaches = bkMulti() && !old ? window.gcOwn() ? window.gcRowHtml() : '<div class="bk-coaches" role="radiogroup" aria-label="Coach">' + window.coaches.map(function (c) {
       const on = String(c.id) === bkx.coach;
       return '<button type="button" class="chip' + (on ? ' active' : '') + '" aria-pressed="' + on + '" data-id="' + h(String(c.id)) + '" onclick="window.bkPick(\'coach\',this.dataset.id)">' + h(c.name) + '</button>';
     }).join('') + '</div>' : '';
@@ -14597,13 +14616,13 @@
     if (st === 'coach') {
       body = '<h3 class="bk-q">Pilih coach</h3><div class="px-stack" style="gap:10px">' + window.coaches.map(function (c) {
         const on = String(c.id) === bkx.coach;
-        const wk = bkCoachWeek(c.id);   // Fase AE: jam kosong tiap coach, 7 hari ke depan, sebelum memilih
+        const wk = bkWeekText(bkCoachWeek(c.id));   // Fase AE: jam kosong tiap coach, 7 hari ke depan, sebelum memilih
         return '<button type="button" class="bk-opt' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-id="' + h(String(c.id)) + '" onclick="window.bkPick(\'coach\',this.dataset.id)">' + avatar(c.photo, c.name, 'sm') +
-          '<span class="grow"><b>' + h(c.name) + '</b>' + (window.rvChip ? ' ' + window.rvChip(c) : '') + '<span class="li-sub" style="display:block">' + h(c.specialty || '') + (c.specialty ? ' · ' : '') + (wk.hours ? wk.hours + ' jam kosong dalam 7 hari' + (wk.first ? ', paling cepat ' + h(wk.first) : '') : 'Belum ada jam kosong 7 hari ini') + '</span></span></button>';
+          '<span class="grow"><b>' + h(c.name) + '</b>' + (window.rvChip ? ' ' + window.rvChip(c) : '') + '<span class="li-sub" style="display:block">' + h(c.specialty || '') + (c.specialty ? ' · ' : '') + wk + '</span></span></button>';
       }).join('') + '</div>';
     } else if (st === 'hari') {
       const free = bkx.date ? bkFreeHours(bkx.date).length : 0;
-      body = '<div><h3 class="bk-q">Pilih hari</h3><p class="li-sub">' + (old ? 'Jadwal lama: ' + h(fmtDate(new Date(old.start))) + ' · ' + fmtTime(new Date(old.start)) : (total ? 'Sisa ' + rem + ' sesi di paket ini.' : 'Pilih tanggal yang masih kosong.')) + '</p></div>' + bkCalHtml() +
+      body = '<div><h3 class="bk-q">Pilih hari</h3><p class="li-sub">' + (old ? 'Jadwal lama: ' + h(fmtDate(new Date(old.start))) + ' · ' + fmtTime(new Date(old.start)) : (total ? 'Sisa ' + rem + ' sesi di paket ini.' : 'Pilih tanggal yang masih kosong.')) + '</p></div>' + (bkMulti() && !old && window.gcOwn() ? window.gcRowHtml() : '') + bkCalHtml() +
         (bkx.date ? '<div class="card-flat" id="bk-day-note"><b>' + h(bkDayLabel(bkx.date)) + '</b><span class="li-sub"> · ' + free + ' jam kosong</span></div>' : '');
     } else if (st === 'jam') {
       body = '<div><h3 class="bk-q">Pilih jam</h3><p class="li-sub">' + h(bkDayLabel(bkx.date)) + '</p></div>' + bkHoursHtml();
@@ -15501,9 +15520,9 @@
     const r = (window.renewals || []).find(x => String(x.id) === String(ref)) || (window.renewals || []).find(x => String(x.memberId) === String(memberId) && x.status === 'menunggu');
     if (!r) { window.showToast('Permintaan ini sudah diputuskan.'); window.cpTodoDrop(memberId, 'perpanjang'); return; }
     $('cpm-title').textContent = 'Minta perpanjang';
-    setHTML('cpm-body', '<div class="stack" style="gap:14px"><div class="card-flat stack" style="gap:2px"><p class="li-title">' + h(r.packageName || 'Paket') + '</p><p class="li-sub">' + h(formatRp(r.harga)) + ' · diminta ' + h(fmtShort(new Date(r.createdAt))) + '</p></div>' +
+    setHTML('cpm-body', '<div class="stack" style="gap:14px"><div class="card-flat stack" style="gap:2px"><p class="li-title">' + h(r.packageName || 'Paket') + '</p><p class="li-sub">' + h(formatRp(r.harga)) + ' · diminta ' + h(fmtShort(new Date(r.createdAt))) + '</p>' + window.gcRenewHtml(r) + '</div>' +
       '<p class="hint">Setujui setelah pembayaran diterima: sesi klien direset sesuai paket dan transaksi dicatat.</p>' +
-      '<div class="btn-row"><button type="button" class="btn btn-outline" onclick="window.cpRenewGo(\'' + h(r.id) + '\', false)">Tolak</button><button type="button" class="btn btn-primary" onclick="window.cpRenewGo(\'' + h(r.id) + '\', true)">' + icon('check') + 'Setujui</button></div></div>');
+      (window.gcRenewLocked(r) ? '<p class="li-sub">Menunggu pemilik</p></div>' : '<div class="btn-row"><button type="button" class="btn btn-outline" onclick="window.cpRenewGo(\'' + h(r.id) + '\', false)">Tolak</button><button type="button" class="btn btn-primary" onclick="window.cpRenewGo(\'' + h(r.id) + '\', true)">' + icon('check') + 'Setujui</button></div></div>'));
     openSheet('sheet-cp-more');
   }
   window.cpRenewGo = function (id, approve) { window.closeModal(); setTimeout(function () { window.renewalDecide(id, approve); }, 120); };
@@ -17269,13 +17288,13 @@
   };
   // ── Pilih / pindah coach klien (pemilik) ──
   const mc = { ids: [], pick: '' };
-  window.mcoachOpen = function (memberId) {
+  window.mcoachOpen = function (memberId, pick) {   // pick = coach yang diminta klien (kartu Minta ganti coach)
     const coaches = (window.coaches || []).filter(function (c) { return c.aktif !== false; });
     if (!coaches.length) { window.showToast('Belum ada coach aktif.'); return; }
     const m = memberId ? (window.members || []).filter(function (x) { return String(x.id) === String(memberId); })[0] : null;
     mc.ids = m ? [m.id] : (window.members || []).filter(function (x) { return !x.preferredCoachId; }).map(function (x) { return x.id; });
     if (!mc.ids.length) { window.showToast('Semua klien sudah punya coach.'); return; }
-    mc.pick = m && m.preferredCoachId ? String(m.preferredCoachId) : '';
+    mc.pick = pick && coaches.some(function (c) { return String(c.id) === String(pick); }) ? String(pick) : m && m.preferredCoachId ? String(m.preferredCoachId) : '';
     $('mc-title').textContent = m ? (m.preferredCoachId ? 'Pindah coach' : 'Pilih coach') : 'Tetapkan coach';
     $('mc-sub').textContent = m ? m.name + (m.preferredCoachName ? ' · sekarang ' + window.coachLabel(m.preferredCoachName) : ' · belum punya coach') : mc.ids.length + ' klien belum punya coach.';
     mcDraw(coaches);
@@ -17299,6 +17318,7 @@
       (r.members || []).forEach(function (id) { keep[String(id)] = true; });
       (window.members || []).forEach(function (m) { if (keep[String(m.id)]) { m.preferredCoachId = r.coachId; m.preferredCoachName = r.coachName; } });
       (r.moved || []).forEach(function (sid) { const s = window.schedById ? window.schedById(sid) : null; if (s) { s.coachId = r.coachId; s.coachName = r.coachName; } });
+      window.coachReqs = (window.coachReqs || []).filter(function (q) { return !keep[String(q.memberId)]; });
       window.closeModal();
       window.showToast((one ? 'Coach diganti' : (r.members || []).length + ' klien diberi coach') + ((r.kept || []).length ? '. ' + r.kept.length + ' sesi bentrok tetap di coach lama.' : '.'));
       if (window.updateUI) window.updateUI();
@@ -19663,7 +19683,7 @@
     MemberData: 'Profil', Progress: 'Ukuran tubuh', ProgressPhotos: 'Foto progres', WorkoutLog: 'Latihan (set)', WorkoutSessions: 'Sesi latihan',
     FoodLog: 'Catatan makan', FoodFeedback: 'Masukan makan', ExerciseNotes: 'Setelan alat', NutritionAdvice: 'Saran gizi', Assessments: 'Asesmen',
     FitnessTests: 'Tes kebugaran', HealthScreening: 'Formulir kesehatan', ProgramItems: 'Program', ProgramLog: 'Log program', Tasks: 'Tugas',
-    ClientHolds: 'Cuti', RenewalRequests: 'Perpanjangan', SessionNotes: 'Catatan sesi', SessionRatings: 'Rating sesi', PackageEvaluations: 'Evaluasi paket',
+    ClientHolds: 'Cuti', CoachRequests: 'Ganti coach', RenewalRequests: 'Perpanjangan', SessionNotes: 'Catatan sesi', SessionRatings: 'Rating sesi', PackageEvaluations: 'Evaluasi paket',
     Members: 'Riwayat paket', Tagihan: 'Tagihan', Pembayaran: 'Pembayaran', Schedules: 'Jadwal', DataRequests: 'Permintaan data'
   };
   const dqState = { mode: '', run: false, err: '', typed: '' };
@@ -20105,11 +20125,15 @@
         (copy ? '<button type="button" class="icon-btn plain" aria-label="Salin ' + h(k) + '" onclick="window.ppCopy(\'' + h(String(v).replace(/[^\d]/g, '')) + '\')">' + icon('copy') + '</button>' : '') + '</div>';
     };
     let to;
-    const usd = ppUsd() && pay && pay.usd && (pay.usd.paypal || pay.usd.wise) ? pay.usd : null;
+    const usd = ppUsd() && pay && pay.usd && (pay.usd.paypal || pay.usd.wise || pay.usd.swift) ? pay.usd : null;
     if (usd) {
+      // Phase AM: an international transfer to the owner's bank (Zan 25 Dec: BRI with SWIFT). OUR = the sender pays every fee.
       to = '<p class="group-label">Bayar ke</p><div class="card-flat pp-acc">' +
+        (usd.swift && pay.account ? (pay.bank ? kv('Bank', pay.bank) : '') + kv('Rekening', pay.account, true) + (pay.holder ? kv('Atas nama', pay.holder) : '') +
+          '<div class="pp-kv"><span>SWIFT</span><b>' + h(usd.swift) + '</b><button type="button" class="icon-btn plain" aria-label="Salin SWIFT" onclick="window.ppCopy(\'' + h(usd.swift) + '\', true)">' + icon('copy') + '</button></div>' : '') +
         (usd.paypal ? '<div class="pp-kv"><span>PayPal</span><b><a href="' + h(usd.paypal) + '" target="_blank" rel="noopener">' + h(String(usd.paypal).replace(/^https:\/\//, '')) + '</a></b></div>' : '') +
-        (usd.wise ? kv('Wise', usd.wise) : '') + '</div>';
+        (usd.wise ? kv('Wise', usd.wise) : '') + '</div>' +
+        (usd.swift && pay.account ? '<p class="pp-hint">Transfer bank internasional. Pilih biaya \u201cOUR\u201d supaya jumlahnya sampai utuh.</p>' : '');
     } else if (pay && (pay.account || pay.qris) && !ppUsd()) {
       to = '<p class="group-label">Transfer ke</p><div class="card-flat pp-acc">' +
         (pay.account ? (pay.bank ? kv('Bank', pay.bank) : '') + kv('Rekening', pay.account, true) + (pay.holder ? kv('Atas nama', pay.holder) : '') : '') +
@@ -20139,8 +20163,8 @@
   }
 
   window.ppRedo = function () { const r = pp.data.req; pp.tier = r.tier; pp.cycle = r.cycle; pp.b64 = ''; window.ppGo('pilih'); };
-  window.ppCopy = function (v) {
-    try { navigator.clipboard.writeText(v).then(function () { window.showToast('Nomor rekening disalin'); }, function () { window.showToast(v); }); } catch (e) { window.showToast(v); }
+  window.ppCopy = function (v, swift) {
+    try { navigator.clipboard.writeText(v).then(function () { window.showToast(swift ? 'Kode SWIFT disalin' : 'Nomor rekening disalin'); }, function () { window.showToast(v); }); } catch (e) { window.showToast(v); }
   };
   window.ppPickFile = function () { const i = $('pp-file'); if (i) { i.value = ''; i.click(); } };
   window.ppFile = function (input) {
@@ -23045,5 +23069,126 @@ window.trDeep = function trDeep(v) {
   window.krTest = function (memberId, days) {
     if (memberId) progAdmin[memberId] = Object.assign({}, progAdmin[memberId], { days: days, error: '' });
     else window.myProgram = { state: 'ok', data: Object.assign({}, window.myProgram && window.myProgram.data, { days: days, file: true }) };
+  };
+  // ── Coach tetap klien (server: src/GantiCoach.gs). Dua coach aktif atau lebih: klien yang sudah punya coach hanya booking dengan
+  // coach itu; jam coach lain bisa dilihat di Jadwal (gcView) dan perpanjang boleh dengan coach lain. Ganti coach = permintaan yang dijawab pemilik. Lembar #sheet-gcoach (prefix gc-).
+  // window.myCoachReq = {id, status: 'minta'|'tolak', coachId} dari getPortalBootstrap; window.coachReqs (pemilik) hanya di memori.
+  window.myCoachReq = window.myCoachReq || null;
+  window.coachReqs = window.coachReqs || [];
+  const gc = { pick: '', look: '' };
+  const gcCoach = id => (window.coaches || []).find(c => String(c.id) === String(id));
+  /** ID coach tetap klien yang sedang masuk; '' = solo, belum masuk, belum punya coach, atau coachnya tidak aktif lagi. */
+  window.gcOwn = function () {
+    const me = window.isPublicView && window.publicLoggedMember;
+    if (!me || window.isSoloCoach() || (window.coaches || []).length < 2 || !me.preferredCoachId) return '';
+    return gcCoach(me.preferredCoachId) ? String(me.preferredCoachId) : '';
+  };
+  window.gcOther = function (id) { const own = window.gcOwn(); return !!own && own !== String(id); };
+  /** Coach yang jam kosongnya ditampilkan di Jadwal: coach tetap, atau coach lain yang sedang dilihat. '' = tidak punya coach tetap. */
+  window.gcView = function () { const own = window.gcOwn(); return own && gc.look && gcCoach(gc.look) ? gc.look : own; };
+  window.gcLook = function (id, quiet) {
+    gc.look = String(id || '');
+    if (quiet) return;
+    renderDayPanel();
+    window.refreshOpenSlots();
+  };
+  window.gcLookHtml = function () {
+    const own = window.gcOwn(), see = window.gcView();
+    if (!own) return '';
+    return '<div class="field gc-look"><label class="label" for="gc-look">Jam coach</label><select class="select" id="gc-look" onchange="window.gcLook(this.value)">' + window.coaches.map(c =>
+      '<option value="' + h(String(c.id)) + '"' + (String(c.id) === see ? ' selected' : '') + '>' + h(c.name) + (String(c.id) === own ? ' (coach tetap)' : '') + '</option>').join('') + '</select>' +
+      (see !== own ? '<div class="row-between gc-hint"><span class="li-sub">Booking tetap dengan ' + h(gcCoach(own).name) + '.</span><button type="button" class="btn btn-secondary" data-id="' + h(see) + '" onclick="window.gcOpen(this.dataset.id)">' + (gcWaiting() ? 'Lihat permintaan' : 'Minta ganti') + '</button></div>' : '') + '</div>';
+  };
+  /** Panel: permintaan perpanjang yang sekaligus mengganti coach klien → coach barunya, atau null. */
+  window.gcRenewTo = function (r) {
+    const m = (window.members || []).find(x => String(x.id) === String(r.memberId)), from = m && gcCoach(m.preferredCoachId), to = gcCoach(r.coachId);
+    return from && to && from !== to ? { from: from.name, to: to.name } : null;
+  };
+  window.gcRenewHtml = function (r) { const g = window.gcRenewTo(r); return g ? '<p class="li-sub gc-swap"><b>Ganti coach:</b> ' + h(g.from) + ' → ' + h(g.to) + '</p>' : ''; };
+  window.gcRenewLocked = r => window.isCoachRole() && (!!window.gcRenewTo(r) || !(window.members || []).some(x => String(x.id) === String(r.memberId)));   // klien coach lain atau ganti coach: hanya pemilik (server juga menolak)
+  /** Booking pertama klien tanpa coach: server menyimpan coach itu, layar ikut. */
+  window.gcKeep = function (id, name) {
+    const me = window.publicLoggedMember;
+    if (!me || !id || window.gcOwn() || !gcCoach(id) || window.isSoloCoach()) return;
+    me.preferredCoachId = String(id); me.preferredCoachName = name || gcCoach(id).name;
+  };
+  const gcWaiting = () => !!(window.myCoachReq && window.myCoachReq.status === 'minta');
+  window.gcRowHtml = function () {
+    const c = gcCoach(window.gcOwn());
+    if (!c) return '';
+    return '<button type="button" class="bk-opt gc-row" onclick="window.gcOpen()">' + avatar(c.photo, c.name, 'sm') + '<span class="grow"><b>' + h(c.name) + '</b>' +
+      '<span class="li-sub" style="display:block">' + (gcWaiting() ? 'Permintaan menunggu' : 'Coach tetap') + '</span></span><span class="gc-go">' + (gcWaiting() ? 'Lihat' : 'Minta ganti') + icon('chevron-right') + '</span></button>';
+  };
+  function gcDraw() {
+    const q = window.myCoachReq, wait = gcWaiting(), to = q ? gcCoach(q.coachId) : null;
+    $('gc-form').classList.toggle('hide', wait); $('gc-wait').classList.toggle('hide', !wait);
+    $('gc-send').classList.toggle('hide', wait); $('gc-cancel').classList.toggle('hide', !wait);
+    if (wait) {
+      setHTML('gc-wait', '<div class="bk-opt">' + (to ? avatar(to.photo, to.name, 'sm') : '') + '<span class="grow"><b>' + h(to ? to.name : 'Coach lain') + '</b><span class="li-sub" style="display:block">Menunggu jawaban</span></span></div>');
+    } else {
+      $('gc-no').textContent = q && q.status === 'tolak' && to ? 'Permintaan ke ' + to.name + ' belum disetujui.' : '';
+      setHTML('gc-list', window.coaches.filter(c => String(c.id) !== window.gcOwn()).map(function (c) {
+        const on = String(c.id) === gc.pick;
+        return '<button type="button" class="bk-opt' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-id="' + h(String(c.id)) + '" onclick="window.gcPick(this.dataset.id)">' + avatar(c.photo, c.name, 'sm') +
+          '<span class="grow"><b>' + h(c.name) + '</b><span class="li-sub" style="display:block">' + bkWeekText(bkCoachWeek(c.id)) + '</span></span>' + (on ? icon('check') : '') + '</button>';
+      }).join(''));
+      $('gc-send').disabled = !gc.pick;
+    }
+    paintIcons();
+  }
+  window.gcPick = function (id) { gc.pick = String(id); gcDraw(); };
+  window.gcOpen = function (id) {
+    if (!window.gcOwn()) return;
+    const show = function () {
+      gc.pick = window.gcOther(id) && gcCoach(id) ? String(id) : '';
+      $('gc-why').value = '';
+      gcDraw();
+      openSheet('sheet-gcoach');
+    };
+    if (ui.bkOn) { window.bkClose(); setTimeout(show, 300); }
+    else if (ui.sheetOn) { window.closeModal(); setTimeout(show, 300); }
+    else show();
+  };
+  function gcRefresh() { if (window.currentView === 'calendar') renderView('calendar', { animate: false }); savePortalCache(); }
+  window.gcSend = function () {
+    if (!gc.pick) return;
+    const prev = window.myCoachReq, to = gc.pick;
+    window.myCoachReq = { id: 'tmp', status: 'minta', coachId: to };
+    optimistic({ q: { mode: 'member', fn: 'requestMyCoachChange', args: [to, $('gc-why').value.trim().slice(0, 200)] }, sheet: true, label: 'Minta ganti coach', ok: 'Permintaan terkirim.',
+      then: function (r) { if (r && r.request) window.myCoachReq = r.request; gcRefresh(); },
+      undo: function () { window.myCoachReq = prev; gcRefresh(); } });
+    gcRefresh();
+  };
+  window.gcCancel = function () {
+    const prev = window.myCoachReq;
+    window.myCoachReq = null;
+    optimistic({ q: { mode: 'member', fn: 'cancelMyCoachChange', args: [] }, sheet: true, label: 'Batalkan ganti coach', ok: 'Permintaan dibatalkan.',
+      then: gcRefresh, undo: function () { window.myCoachReq = prev; gcRefresh(); } });
+    gcRefresh();
+  };
+
+  // ── Panel pemilik: kartu di Dashboard, hanya bila ada yang menunggu. Setujui = lembar Pindah coach dengan coach itu terpilih. ──
+  window.gcReqCardHtml = function () {
+    const list = window.isCoachRole() ? [] : (window.coachReqs || []).filter(q => (window.members || []).some(m => String(m.id) === String(q.memberId)));
+    if (!list.length) return '';
+    return '<div class="span-12 card" id="gcreq-card"><div class="section-head"><h3 class="section-title">Minta ganti coach</h3><span class="pill num">' + list.length + '</span></div><div class="list">' + list.map(function (q) {
+      const m = window.members.find(x => String(x.id) === String(q.memberId)), to = gcCoach(q.coachId);
+      return '<div class="list-item" style="flex-wrap:wrap;gap:10px" data-id="' + h(q.id) + '"><div class="grow gc-req"><p class="li-title truncate">' + h(m.name) + '</p>' +
+        '<p class="li-sub">' + h(m.preferredCoachName || 'Belum ada coach') + ' → ' + h(to ? to.name : 'coach tidak aktif') + '</p>' + (q.reason ? '<p class="li-sub gc-why">“' + h(q.reason) + '”</p>' : '') + '</div>' +
+        '<div class="row gc-act"><button type="button" class="btn btn-outline" onclick="window.gcReject(\'' + h(q.id) + '\')">Tolak</button>' +
+        '<button type="button" class="btn btn-primary" onclick="window.mcoachOpen(\'' + h(q.memberId) + '\',\'' + h(q.coachId) + '\')">' + icon('check') + 'Setujui</button></div></div>';
+    }).join('') + '</div></div>';
+  };
+  window.gcReject = function (id) {
+    const q = (window.coachReqs || []).find(x => x.id === id);
+    if (!q) return;
+    const m = window.members.find(x => String(x.id) === String(q.memberId));
+    window.showConfirmModal('Tolak permintaan ganti coach dari <b>' + h(m ? m.name : 'klien') + '</b>?', function () {
+      const prev = window.coachReqs;
+      window.coachReqs = prev.filter(x => x.id !== id);
+      window.updateUI();
+      optimistic({ q: { mode: 'admin', fn: 'rejectCoachChange', args: [id] }, label: 'Tolak ganti coach', ok: 'Permintaan ditolak.',
+        undo: function () { window.coachReqs = prev; window.updateUI(); } });
+    }, { title: 'Tolak permintaan?', confirmText: 'Tolak', variant: 'danger' });
   };
 })();
