@@ -878,6 +878,12 @@
     });
   }
 
+  // Bar yang bisa digeser (.seg-scroll): bawa pilihan aktif ke tengah, jadi tetangganya ikut terlihat.
+  function segCenter(seg, smooth) {
+    const active = seg && seg.querySelector('button.active');
+    if (active) seg.scrollTo({ left: active.offsetLeft - (seg.clientWidth - active.offsetWidth) / 2, behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+  }
+
   // ── iPhone / Safari: jembatan ke halaman pembungkus (Fase N) ────────────────
   // Aplikasi berjalan di iframe (xnk.my.id, book.xnkbooking.my.id). Di iframe iOS
   // memberi env(safe-area-inset-*) = 0 dan visualViewport tidak melihat keyboard,
@@ -983,7 +989,8 @@
   const A2HS_KEY = 'xnk_a2hs';
   let a2hsTimer = 0;
   function a2hsMaybe() {
-    if (!host.ios || host.standalone || !isPhone() || ui.a2hsShown) return;
+    const apk = androidInstallUrl();
+    if (!(host.ios || apk) || host.standalone || !isPhone() || ui.a2hsShown) return;
     const loggedIn = window.isPublicView ? !!window.publicLoggedMember : !!_lsGet(ADMIN_TOKEN_KEY);
     if (!loggedIn) return;
     const v = _lsGet(A2HS_KEY);
@@ -993,9 +1000,25 @@
       if (ui.a2hsShown || ui.guideOn || ui.tourOn || ui.sheetOn || ui.wlOn) return;
       ui.a2hsShown = true;
       const el = $('a2hs');
+      if (el && apk) { el.querySelector('p').textContent = 'Pasang aplikasi di HP ini.'; $('a2hs-go').textContent = 'Pasang'; }
       if (el) { el.classList.remove('hide'); paintIcons(); }
     }, 2500);
   }
+  // Klien Android di browser biasa (2026-12-31, Zan: seperti di iPhone): halaman pasang coach ini (build-app.js, installPage).
+  // '' = bukan browser Android, sudah di dalam aplikasi, atau situs tanpa halaman pasang.
+  function androidInstallUrl() {
+    const ua = navigator.userAgent || '';
+    if (!window.isPublicView || !/Android/i.test(ua) || /XNKAndroid/.test(ua) || document.documentElement.classList.contains('app-shell')) return '';
+    try { if (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches) return ''; } catch (e) {}
+    const m = /^\/([a-z0-9-]+)\/klien\//.exec(location.pathname);
+    if (location.hostname === 'app.xnkcoach.id') return m ? '/' + m[1] + '/pasang/' : '';
+    return location.hostname === 'coachvin.my.id' ? '/pasang/' : '';
+  }
+  window.a2hsGo = function () {
+    const apk = androidInstallUrl();
+    window.a2hsClose(!apk);   // Android: halaman pasang bisa ditutup tanpa memasang, jadi tanya lagi 7 hari kemudian
+    if (apk) location.href = apk; else window.iosInstall();
+  };
   window.a2hsClose = function (forever) {
     _lsSet(A2HS_KEY, forever ? 'ok' : String(Date.now() + 7 * 864e5));
     const el = $('a2hs');
@@ -1277,9 +1300,10 @@
   window.PUB_SIDE = function () { return PUB_SIDE_MAIN.concat(PUB_SIDE_AKUN).map(n => n[0]); };
   const nutTabOn = () => !!(window.lockedOn && window.lockedOn('makan')) || !(window.myNutrition && window.myNutrition.enabled === false);   // Fase AH: Makan terkunci tetap di bar (abu + gembok)
   function pubTabs() {
+    const gz = bpGiziOnly() && nutTabOn();   // klien paket gizi saja: Progres menggantikan Latihan
     return [
       ['public-dashboard', 'house', 'Hari ini'],
-      ['public-program', 'dumbbell', 'Latihan'],
+      gz ? ['public-progress', 'trending-up', 'Progres'] : ['public-program', 'dumbbell', 'Latihan'],
       nutTabOn() ? ['public-food', 'utensils', 'Makan'] : ['public-progress', 'trending-up', 'Progres'],
       ['public-more', 'user-round', 'Saya']
     ];
@@ -1289,7 +1313,7 @@
     'public-catalog': 'public-more', 'public-coaches': 'public-more', 'public-info': 'public-more', 'public-share': 'public-more' };
   function pubParent(v) {
     if (!window.publicLoggedMember || !PUB_PARENT[v]) return '';
-    if (v === 'public-progress' && !nutTabOn()) return '';   // Progres jadi tab sendiri bila Gizi mati
+    if (v === 'public-progress' && (!nutTabOn() || bpGiziOnly())) return '';   // Progres jadi tab sendiri bila Gizi mati
     return PUB_PARENT[v];
   }
   window.pubParent = pubParent;
@@ -1816,7 +1840,7 @@
       return html;
     }
     html += '<div class="list" id="pkg-list">' + list.map(function (p, i) {
-      const meta = (p.tipe === 'kelas' ? 'Kelas ' + p.kapasitas + ' kursi · ' : '') + (p.jumlahSesi ? p.jumlahSesi + ' sesi' : 'Fleksibel') + (p.durasi ? ' · ' + p.durasi : '') + ' · ' + pkgUsageText(p);
+      const meta = (p.tipe === 'kelas' ? 'Kelas ' + p.kapasitas + ' kursi · ' : '') + (p.jenis === 'gizi' ? 'Gizi' + (p.jumlahSesi ? ' · ' + p.jumlahSesi + ' konsultasi' : '') : p.jumlahSesi ? p.jumlahSesi + ' sesi' : 'Fleksibel') + (p.durasi ? ' · ' + p.durasi : '') + ' · ' + pkgUsageText(p);
       const right = pkgState.reorder
         ? '<button type="button" class="icon-btn plain" aria-label="Naikkan ' + h(p.namaPaket) + '"' + (i === 0 ? ' disabled' : '') + ' onclick="window.pkgMove(\'' + h(p.id) + '\', -1)">' + icon('chevron-up') + '</button>' +
           '<button type="button" class="icon-btn plain" aria-label="Turunkan ' + h(p.namaPaket) + '"' + (i === list.length - 1 ? ' disabled' : '') + ' onclick="window.pkgMove(\'' + h(p.id) + '\', 1)">' + icon('chevron-down') + '</button>'
@@ -1924,6 +1948,16 @@
   window.pkgClassChange = function () {
     $('pkg-class-fields').classList.toggle('hide', !$('pkg-class').checked);
   };
+  // Fase AT: paket Latihan atau Gizi (pilihannya hanya tampil bila fitur dietisien menyala)
+  window.pkgKindChange = function () {
+    const g = $('pkg-kind').value === 'gizi';
+    $('pkg-sess-label').textContent = g ? 'Jumlah konsultasi (boleh kosong)' : 'Jumlah sesi';
+    $('pkg-sessions').placeholder = g ? '4' : '8';
+    $('pkg-flex-wrap').classList.toggle('hide', g);
+    $('pkg-class-row').classList.toggle('hide', g);
+    if (g) { $('pkg-flex').checked = false; $('pkg-class').checked = false; $('pkg-sessions').disabled = false; window.pkgClassChange(); }
+    $('pkg-lock-group').classList.toggle('pkg-no', g);
+  };
   function pkgRenderBenefits() {
     $('pkg-benefits').innerHTML = pkgState.benefits.map(function (b, i) {
       return '<span class="chip">' + h(b) + '<button type="button" class="chip-x" aria-label="Hapus ' + h(b) + '" onclick="window.pkgRemoveBenefit(' + i + ')">' + icon('x') + '</button></span>';
@@ -1967,6 +2001,9 @@
     $('pkg-schedule').value = src && src.jadwal ? src.jadwal : '';
     $('pkg-private').checked = !!src && !!src.privat;
     window.pkgClassChange();
+    $('pkg-kind').value = src && src.jenis === 'gizi' ? 'gizi' : '';
+    $('pkg-f-kind').classList.toggle('hide', !Array.isArray(window.dietitians));
+    window.pkgKindChange();
     pkgState.benefits = src ? src.benefit.slice() : [];
     if (window.lockPkgFill) window.lockPkgFill(src);   // Fase AH
     $('pkg-benefit-input').value = '';
@@ -1989,7 +2026,7 @@
     const name = $('pkg-name').value.trim();
     const priceDigits = curIdr() ? $('pkg-price').value.replace(/\D/g, '') : ($('pkg-price').value.trim() ? String(moneyIn($('pkg-price').value)) : '');
     const flex = $('pkg-flex').checked;
-    const sess = $('pkg-sessions').value.trim();
+    const sess = $('pkg-sessions').value.trim(), gizi = $('pkg-kind').value === 'gizi';
     let bad = false;
     const fail = function (field, msg) { pkgFieldError(field, msg); bad = true; };
     pkgFieldError('pkg-f-name', ''); pkgFieldError('pkg-f-price', ''); pkgFieldError('pkg-f-sessions', ''); pkgFieldError('pkg-f-cap', '');
@@ -1998,14 +2035,15 @@
     if (!name) fail('pkg-f-name', 'Nama paket wajib diisi.');
     if (!priceDigits) fail('pkg-f-price', curIdr() ? 'Isi harga dalam Rupiah.' : 'Isi harga.');
     else if (Number(priceDigits) > 100000000) fail('pkg-f-price', curIdr() ? 'Harga maksimal Rp 100.000.000.' : 'Harga maksimal ' + fmtCur(100000000) + '.');
-    if (!flex && (!/^\d+$/.test(sess) || Number(sess) < 1 || Number(sess) > 200)) fail('pkg-f-sessions', 'Isi jumlah sesi 1–200, atau centang Fleksibel.');
+    if (!flex && !(gizi && !sess) && (!/^\d+$/.test(sess) || Number(sess) < 1 || Number(sess) > 200)) fail('pkg-f-sessions', gizi ? 'Isi 1–200 atau kosongkan.' : 'Isi jumlah sesi 1–200, atau centang Fleksibel.');
     if (bad) return;
     const payload = {
       id: pkgState.editing || undefined,
       namaPaket: name,
       kategori: $('pkg-cat').value,
       harga: Number(priceDigits),
-      jumlahSesi: flex ? '' : Number(sess),
+      jumlahSesi: flex || !sess ? '' : Number(sess),
+      jenis: Array.isArray(window.dietitians) ? (gizi ? 'gizi' : '') : undefined,
       durasi: $('pkg-duration').value,
       deskripsi: $('pkg-desc').value,
       benefit: pkgState.benefits.slice(),
@@ -3097,6 +3135,7 @@
       if (window.pushKeepAdmin) window.pushKeepAdmin();   // perangkat coach yang terlepas tersambung lagi
       if (b && 'bell' in b && window.nbSetInfo) window.nbSetInfo(b.bell);   // Fase AL Wave 3: angka lonceng
       if (b && 'pageUrl' in b) window.pageUrl = b.pageUrl || '';   // 2026-12-18: halaman publik coach (Coach → Profil → Bagikan halaman saya)
+      if (b && b.clientApp) window.clientApp = b.clientApp;   // 2026-12-31: {open, install, text} tombol Kirim aplikasi
       if (b) window.kabarOn = b.kabar === true;   // Fase AS
       if (b) window.lockOn = b.lockOn === true;   // Fase AH: saklar utama (tanpa field = Library lama = mati)
       if (b && 'loc' in b) setCurFrom(b.loc);   // Fase AM: mata uang akun
@@ -3204,7 +3243,7 @@
       if ((b.profile || b.openSlots) && window.setMovePause) window.setMovePause(b.pause, 'portal');   // T-3133
       if (token && haveMore && !b.authLost) { if (!moreUpToDate(b)) window.refreshPortalMore(true); else window.wlFlush(); }
       if (Array.isArray(b.coaches)) window.coaches = b.coaches;
-      if (Array.isArray(b.priceList)) window.priceListData = b.priceList;
+      if (Array.isArray(b.priceList)) { window.priceListData = b.priceList; window.pubDiet = b.dietitians || []; }
       if (b.businessHours) Object.assign(DAY_HOURS, b.businessHours);
       if (token && b.authLost) window.onMemberAuthLost(new Error(b.authLost));
       else if (token && b.profile) window.setPublicMember(b.profile);
@@ -3266,14 +3305,14 @@
     savePortalCache();
   }
   window.patchPortalMore = patchMore;
-  function portalSig() { return JSON.stringify([window.publicLoggedMember, window.schedules, window.coaches, window.priceListData]); }
+  function portalSig() { return JSON.stringify([window.publicLoggedMember, window.schedules, window.coaches, window.priceListData, window.pubDiet]); }
   function savePortalCache() {
     const token = _lsGet(MEMBER_TOKEN_KEY);
     if (!token || !window.publicLoggedMember) return;
     try {
       _lsSet(PORTAL_CACHE_KEY, JSON.stringify({
         v: 1, th: tokenSig(token), at: Date.now(), profile: window.publicLoggedMember, schedules: window.schedules.filter(s => !window.isTmpId(s.id)), coaches: window.coaches,
-        priceList: window.priceListData, hours: DAY_HOURS, horizon: window.bookingHorizonDays, cutoff: window.rescheduleCutoffHours,
+        priceList: window.priceListData, diet: window.pubDiet || [], hours: DAY_HOURS, horizon: window.bookingHorizonDays, cutoff: window.rescheduleCutoffHours,
         infoLatest: window.infoLatest || '', feedback: window.myFeedback ? { enabled: window.myFeedback.enabled, pending: window.myFeedback.pending, pkgEval: window.myFeedback.pkgEval } : null,
         more: portalMoreRaw, moreAt: portalMoreAt, hold: window.myHold || null, dataReq: window.myDataReq || null, coachReq: window.myCoachReq || null, lockOn: window.lockOn === true, locks: window.myLocks || null
       }));
@@ -3301,7 +3340,7 @@
       window.lockOn = c.lockOn === true; window.myLocks = c.lockOn === true ? (c.locks || null) : null;   // Fase AH
       window.schedules = normalizeSchedules(c.schedules);
       window.coaches = c.coaches || [];
-      window.priceListData = c.priceList || [];
+      window.priceListData = c.priceList || []; window.pubDiet = c.diet || [];
       if (c.hours) Object.assign(DAY_HOURS, c.hours);
       if (c.horizon) window.bookingHorizonDays = c.horizon;
       if (c.cutoff != null) window.rescheduleCutoffHours = c.cutoff;
@@ -3342,6 +3381,7 @@
     if (m.share && !moreBad(m.share)) window.myShare = m.share;
     if (m.asesmen !== undefined && !moreBad(m.asesmen)) window.myAsesmen = m.asesmen || null;   // Fase AT
     if (m.paparan !== undefined && !moreBad(m.paparan)) window.myPaparan = m.paparan || null;
+    if (m.pantau !== undefined && !moreBad(m.pantau)) { window.myPantau = m.pantau || null; if (window.ptgArrived) window.ptgArrived(); }
     if (m.baseline !== undefined && !moreBad(m.baseline)) window.myBaseline = m.baseline || null;   // Fase AU
     if (m.insight) window.myInsight = m.insight;
     if (m.week) window.myWeek = m.week;
@@ -3436,7 +3476,7 @@
     return window.refreshPortalSchedules().then(function (b) {
       if (!b || b.authLost) return;
       if (Array.isArray(b.coaches)) window.coaches = b.coaches;
-      if (Array.isArray(b.priceList)) window.priceListData = b.priceList;
+      if (Array.isArray(b.priceList)) { window.priceListData = b.priceList; window.pubDiet = b.dietitians || []; }
       if (b.businessHours) Object.assign(DAY_HOURS, b.businessHours);
       if (b.profile) window.setPublicMember(b.profile);
       window.updateUI(); savePortalCache();
@@ -5097,6 +5137,8 @@
   // T-3500: aktif = masih ada sisa sesi, ada booking di depan, paket tanpa batas, atau sedang ditahan; selain itu selesai.
   function clientGroup(m, hasUpcoming) {
     const total = Number(m.totalSessions) || 0;
+    if (m.gizi && m.gizi.status !== 'habis') return 'aktif';   // paket gizi masih berjalan
+    if (m.giziOnly) return 'selesai';
     if (!total || hasUpcoming || remainingOf(m) > 0) return 'aktif';
     return window.holdOn && window.holdOn(m.id) ? 'aktif' : 'selesai';
   }
@@ -5183,6 +5225,7 @@
     if (ui.clientFilter === 'nocoach' && CL_FILTERS !== CL_FILTERS_ALL) ui.clientFilter = 'aktif';
     const opt = (o, cur, n) => '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + (n != null ? ' (' + n + ')' : '') + '</option>';
     const html = '<div class="page-head cl-head"><div class="cl-head-t"><h2 class="page-title">Klien</h2><p class="page-sub" id="cl-sub">' + h(clientHeadSub(counts)) + '</p></div>' + clientHeadStats() +
+      '<button type="button" class="btn btn-secondary cl-app" onclick="window.appShareOpen()" aria-label="Kirim aplikasi">' + icon('smartphone') + '<span class="cl-new-t">Kirim aplikasi</span></button>' +
       '<button type="button" class="btn btn-primary cl-new" onclick="window.openAddMemberModal()" aria-label="Klien baru">' + icon('user-plus') + '<span class="cl-new-t">Klien baru</span></button></div>' +
       '<div class="cl-bar" id="cl-bar"><div class="input-search">' + icon('search') + '<input class="input" type="search" id="search-client" placeholder="Cari klien…" value="' + h(ui.clientQuery) + '" oninput="window.filterClients()" autocomplete="off" aria-label="Cari klien"><kbd class="only-desktop">/</kbd></div>' +
         (window.isGizi() ? gzStepBar() : '<select class="select cl-filter" id="filter-client" aria-label="Filter klien" onchange="window.pickClientFilter(this.value)">' + CL_FILTERS.map(o => opt(o, ui.clientFilter, counts[o[0]])).join('') + '</select>' +
@@ -5995,7 +6038,7 @@
     const list = $(prefix + '-package-list');
     if (!list) return;
     const q = (($(prefix + '-package-search') || {}).value || '').toLowerCase().trim();
-    const pk = window.priceListData.filter(p => !q || String(p.namaPaket || '').toLowerCase().indexOf(q) !== -1 || String(p.kategori || '').toLowerCase().indexOf(q) !== -1);
+    const pk = window.priceListData.filter(p => p.jenis !== 'gizi').filter(p => !q || String(p.namaPaket || '').toLowerCase().indexOf(q) !== -1 || String(p.kategori || '').toLowerCase().indexOf(q) !== -1);
     let html = '<button type="button" class="pkg-option" role="option" onclick="window.selectPackageOption(\'' + prefix + '\',\'\')"><span class="li-sub">Tanpa paket / custom</span></button>';
     html += pk.length ? pk.map(function (p) {
       return '<button type="button" class="pkg-option" role="option" data-pkg="' + h(String(p.id)) + '" onclick="window.selectPackageOption(\'' + prefix + '\',this.getAttribute(\'data-pkg\'))">' +
@@ -6073,7 +6116,7 @@
     $('member-name').value = m.name || '';
     $('member-phone').value = String(m.phone || '').replace(/\D/g, '').replace(/^62/, '');
     $('member-goal').value = m.goal || '';   // server menimpa kolom Tujuan, jadi bawa tujuan lama
-    const pkg = window.priceListData.some(p => String(p.id) === String(m.packageId)) ? m.packageId : '';
+    const pkg = window.priceListData.some(p => p.jenis !== 'gizi' && String(p.id) === String(m.packageId)) ? m.packageId : '';
     window.populateMemberPackageOptions('member', pkg);
     if (pkg) window.selectPackageOption('member', pkg);   // isi total sesi dari paket
     else if (Number(m.totalSessions) > 0) $('member-total-sessions').value = m.totalSessions;
@@ -6117,7 +6160,7 @@
       window.closeModal();
       window.updateUI();
       window.showToast(res.renewed ? 'Paket klien diperpanjang.' : (e.target.dataset.mode === 'renew' ? 'Nomor tidak cocok, tersimpan sebagai klien baru.' : 'Klien ditambahkan.'));
-      if (res.waLink) window.showWaPrompt(res.waLink, res.renewed ? 'Kabari klien soal perpanjangan paketnya.' : 'Kirim info booking ke klien baru.');
+      if (res.waLink) window.showWaPrompt(res.waLink, res.renewed ? 'Kabari klien soal perpanjangan paketnya.' : 'Kirim aplikasi ke klien baru.');
       if (window.currentView === 'clients') window.openProfile(res.id);
     }).catch(function (err) { done(); window.showToast(waitErr(err, 'Gagal: ')); });
   };
@@ -6213,6 +6256,35 @@
     const url = String(window.pageUrl || '');
     const done = function () { window.closeModal(); window.showToast('Link disalin.'); };
     try { navigator.clipboard.writeText(url).then(done, function () { window.showToast(url); }); } catch (e) { window.showToast(url); }
+  };
+  // Kirim aplikasi klien (2026-12-31, Zan): dari kartu klien langsung ke WhatsApp klien itu; dari daftar Klien lewat lembar
+  // kecil (bagikan / WhatsApp, salin). Alamat dan teks dari server (getAdminBootstrap.clientApp).
+  window.appShareText = function (name) {
+    const n = String(name || '').trim().split(/\s+/)[0];
+    return String((window.clientApp || {}).text || '').replace(/ ?\{nama\}/, function () { return n ? ' ' + n : ''; });
+  };
+  window.appShareOpen = function (memberId) {
+    const a = window.clientApp;
+    if (!a || !a.text) { window.showToast('Data belum siap. Coba lagi sebentar.'); return; }
+    if (memberId != null) {
+      const m = (window.members || []).find(function (x) { return String(x.id) === String(memberId); }) || {};
+      if (!sanitizePhone(m.phone || '')) { window.showToast('Nomor klien kosong.'); return; }
+      window.sendToParentWA(m.phone, window.appShareText(m.name)); return;
+    }
+    const text = window.appShareText('');
+    setHTML('cpm-body', '<div class="stack" style="gap:8px">' +
+      (navigator.share ? shareRow('share-2', 'Bagikan…', 'WhatsApp dan aplikasi lain', 'onclick="window.appShareGo()"')
+        : shareRow('message-circle', 'Kirim lewat WhatsApp', 'Pilih kontak atau grup', 'href="https://wa.me/?text=' + h(encodeURIComponent(text)) + '" target="_blank" rel="noopener"')) +
+      shareRow('copy', 'Salin pesan', 'Link aplikasi dan cara pasang', 'onclick="window.appShareCopy(true)"') +
+      shareRow('link', 'Salin link', h(a.open.replace(/^https:\/\//, '').replace(/\/$/, '')), 'onclick="window.appShareCopy()"') + '</div>');
+    $('cpm-title').textContent = 'Kirim aplikasi';
+    openSheet('sheet-cp-more');
+  };
+  window.appShareGo = function () { navigator.share({ text: window.appShareText('') }).catch(function () {}); };
+  window.appShareCopy = function (all) {
+    const t = all ? window.appShareText('') : String((window.clientApp || {}).open || '');
+    const fail = function () { window.showToast(String((window.clientApp || {}).open || '')); };
+    try { navigator.clipboard.writeText(t).then(function () { window.closeModal(); window.showToast(all ? 'Pesan disalin.' : 'Link disalin.'); }, fail); } catch (e) { fail(); }
   };
   window.coachTab = function (k) {
     window.ui = window.ui || {}; window.ui.coachTab = k;
@@ -9217,7 +9289,7 @@
     reader.readAsDataURL(file);
   };
   window.cancelCrop = function () {
-    if (window.cropContext === 'coach') openSheet('modal-add-coach'); else window.closeModal();
+    if (window.cropContext === 'coach') openSheet('modal-add-coach'); else if (window.cropContext === 'gizi') openSheet('sheet-gz'); else window.closeModal();
   };
   window.saveCroppedAvatar = function () {
     if (!cropper) return;
@@ -9229,6 +9301,7 @@
       setCoachPreview(url);
       return;
     }
+    if (window.cropContext === 'gizi') { gzPhotoSet(b64, url); openSheet('sheet-gz'); return; }
     const me = window.publicLoggedMember;
     if (!me) return;
     const done = busy($('btn-save-crop'), 'Mengunggah…');
@@ -9636,16 +9709,18 @@
     const coach = (window.coaches || []).find(c => String(c.id) === String(me.preferredCoachId));
     return window.coachWa(coach && coach.phone);
   }
-  function renewText(pkgName, harga) {
-    const me = window.publicLoggedMember || {};
-    return 'Halo Coach, saya ' + (me.name || '') + '. Saya mau perpanjang paket ' + pkgName + (harga ? ' (' + formatRp(harga) + ')' : '') + '.';
+  function renewName(r) { return [r.packageName, r.giziName].filter(Boolean).join(' + ') || 'paket'; }
+  function renewText(r) {
+    const me = window.publicLoggedMember || {}, cost = (Number(r.harga) || 0) + (Number(r.hargaGizi) || 0);
+    return 'Halo Coach, saya ' + (me.name || '') + '. Saya mau ' + (r.giziName && !r.packageName ? 'ambil' : 'perpanjang') + ' paket ' + renewName(r) + (cost ? ' (' + formatRp(cost) + ')' : '') + '.' +
+      (r.dietitianName ? '\nDietisien: ' + r.dietitianName : '');
   }
   function renewNoticeHtml(rem, total) {
     const r = window.myRenewal;
     const box = 'margin-top:16px;background:transparent;border-color:var(--on-ink)';
     if (r && r.status === 'menunggu') {
       return '<div class="notice" id="pub-renew-pending" style="' + box + '">' + icon('clock') + '<div class="grow"><p class="li-title">Menunggu konfirmasi</p>' +
-        '<p class="muted" style="font-size:var(--fs-xs)">Perpanjang ' + h(r.packageName || 'paket') + ' sudah diminta. Coach mengaktifkannya setelah pembayaran diterima.</p></div>' +
+        '<p class="muted" style="font-size:var(--fs-xs)">' + h(renewName(r)) + ' sudah diminta. Aktif setelah pembayaran diterima.</p></div>' +
         '<button type="button" class="btn btn-on-ink btn-sm" onclick="window.renewResend()">Kirim ulang WA</button></div>';
     }
     if (r && r.status === 'disetujui' && r.decidedAt && Date.now() - new Date(r.decidedAt).getTime() < 3 * 86400000) {
@@ -9684,67 +9759,11 @@
     return memberCall('getMyBills').then(function (list) { window.myBills = list || []; renderBillSlot(); })
       .catch(function (err) { if (!(window.isAuthError && window.isAuthError(err))) console.warn(err); });
   };
-  // Satu sheet untuk perpanjang dan beli paket lain: paket sekarang (atau yang diketuk di katalog)
-  // sudah terpilih, jadi biasanya cukup satu ketukan. Permintaan dikirim di latar belakang.
-  let renewSel = '';
-  function renewPkgs() { return (window.priceListData || []).filter(p => p && p.aktif !== false); }
-  function renewPaint() {
-    const p = renewPkgs().find(x => String(x.id) === renewSel);
-    const cur = String((window.publicLoggedMember || {}).packageId || '');
-    document.querySelectorAll('#renew-list [data-renew]').forEach(function (b) {
-      const on = b.getAttribute('data-renew') === renewSel;
-      b.classList.toggle('selected', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-    const go = $('renew-go');
-    go.disabled = !p;
-    go.textContent = !p ? 'Pilih paket dulu' : (String(p.id) === cur ? 'Perpanjang' : 'Beli') + ' · ' + formatRp(p.harga);
-  }
-  window.openRenewSheet = function (preId) {
-    const me = window.publicLoggedMember || {};
-    if (fillCoachSelect('renew-coach-field', 'renew-coach') && me.preferredCoachId) $('renew-coach').value = String(me.preferredCoachId);
-    const cur = String(me.packageId || '');
-    const list = renewPkgs().slice().sort((a, b) => (String(b.id) === cur) - (String(a.id) === cur));
-    const ok = id => list.some(p => String(p.id) === String(id) && !(classFull(p) && String(p.id) !== cur));
-    renewSel = preId != null && ok(preId) ? String(preId) : (ok(cur) ? cur : '');
-    $('renew-list').innerHTML = list.length ? list.map(function (p) {
-      const full = classFull(p) && String(p.id) !== cur;
-      return '<button type="button" class="list-item interactive" style="min-height:64px" data-renew="' + h(String(p.id)) + '"' + (full ? ' disabled' : '') + ' onclick="window.renewPick(this.getAttribute(\'data-renew\'))"><span class="grow" style="min-width:0;text-align:left"><span class="li-title truncate" style="display:block">' + h(p.namaPaket) + '</span>' +
-        '<span class="li-sub">' + h((String(p.id) === cur ? 'Paket sekarang · ' : '') + (p.tipe === 'kelas' ? 'Kelas · ' + classSeatsText(p) + ' · ' : '') + (p.jumlahSesi ? p.jumlahSesi + ' sesi' : 'Fleksibel') + (p.durasi ? ' · ' + p.durasi : '')) + '</span>' + (window.lockOmitHtml ? window.lockOmitHtml(p, false, true) : '') + '</span>' +
-        '<span class="li-trail num" style="font-weight:800">' + h(formatRp(p.harga)) + '</span></button>';
-    }).join('') : '<p class="li-sub">Belum ada paket yang bisa dipilih.</p>';
-    renewPaint();
-    openSheet('sheet-renew');
-  };
-  window.renewPick = function (id) { renewSel = String(id); renewPaint(); };
-  window.renewGo = function () {
-    const p = renewPkgs().find(x => String(x.id) === renewSel);
-    if (!p) return;
-    const needCoach = !$('renew-coach-field').classList.contains('hide');
-    const coachId = needCoach ? $('renew-coach').value : '';
-    if (needCoach && !coachId) { window.showToast('Pilih coach dulu.'); $('renew-coach').focus(); return; }
-    // Optimis: beranda langsung "Menunggu konfirmasi" dan tombol WhatsApp muncul; server menyusul.
-    const prev = window.myRenewal;
-    window.myRenewal = { id: '', status: 'menunggu', packageId: p.id, packageName: p.namaPaket, harga: p.harga, coachId: coachId };
-    window.closeModal();
-    renderRenewSlot();
-    const coach = (window.coaches || []).find(c => String(c.id) === String(coachId));
-    window.showWaPrompt(window.waUrl(coach && coach.phone ? window.coachWa(coach.phone) : renewCoachPhone(), renewText(p.namaPaket, p.harga)), 'Permintaan terkirim. Kirim pesan ke coach lewat WhatsApp.');
-    // Antrean simpan (nomor pesanan + catatan Idem: kiriman ulang tidak membuat permintaan kedua). Salinan di perangkat
-    // langsung ikut, jadi "Menunggu konfirmasi" tetap tampil saat aplikasi dibuka lagi.
-    if (window.patchPortalMore) window.patchPortalMore('renewal', window.myRenewal);
-    optimistic({ q: { mode: 'member', fn: 'requestRenewal', args: [p.id, coachId] }, ok: false, label: 'Perpanjang paket',
-      then: function (res) { if (res && res.request) { window.myRenewal = res.request; renderRenewSlot(); if (window.patchPortalMore) window.patchPortalMore('renewal', res.request); } },
-      undo: function () {
-        window.myRenewal = prev;
-        renderRenewSlot();
-        if (window.patchPortalMore) window.patchPortalMore('renewal', prev || null, false, true);
-        const w = document.getElementById('wa-prompt'); if (w) w.remove();
-      } });
-  };
+  // Lembar pilih paket (perpanjang dan daftar) ada di part 66.
   window.renewResend = function () {
     const r = window.myRenewal;
     if (!r) return;
-    window.showWaPrompt(window.waUrl(r.coachId ? window.coachPhoneById(r.coachId) : renewCoachPhone(), renewText(r.packageName || 'paket', r.harga)), 'Kirim pesan perpanjang ke coach lewat WhatsApp.');
+    window.showWaPrompt(window.waUrl(r.giziId ? window.coachWa('') : r.coachId ? window.coachPhoneById(r.coachId) : renewCoachPhone(), renewText(r)), 'Kirim pesan perpanjang ke coach lewat WhatsApp.');
   };
 
   // ── Minta perpanjang di panel (Fase D3) ─────────────────────────────────────
@@ -9753,11 +9772,11 @@
     if (!list.length) return '';
     return '<div class="span-12 card" id="renewals-card"><div class="section-head"><h3 class="section-title">Minta perpanjang</h3><span class="pill num">' + list.length + '</span></div><div class="list">' +
       list.map(function (r) {
-        return '<div class="list-item" style="flex-wrap:wrap;gap:10px" data-renewal="' + h(r.id) + '"><div class="grow' + (window.gcRenewTo(r) ? ' gc-req' : '') + '" style="min-width:0"><p class="li-title truncate">' + h(r.name) + '</p>' +
-          '<p class="li-sub">' + h(r.packageName) + ' · ' + h(frHidden() ? frRp(0) : formatRp(r.harga)) + ' · ' + h(fmtShort(new Date(r.createdAt))) + '</p>' + window.gcRenewHtml(r) + '</div>' +
-          (window.gcRenewLocked(r) ? '<span class="li-sub">Menunggu pemilik</span></div>' : '<div class="row' + (window.gcRenewTo(r) ? ' gc-act' : '') + '" style="gap:8px"><button type="button" class="btn btn-outline" onclick="window.renewalDecide(\'' + h(r.id) + '\', false)">Tolak</button>' +
+        return '<div class="list-item" style="flex-wrap:wrap;gap:10px" data-renewal="' + h(r.id) + '"><div class="grow' + (window.gcRenewTo(r) || r.giziId ? ' gc-req' : '') + '" style="min-width:0"><p class="li-title truncate">' + h(r.name) + '</p>' +
+          '<p class="li-sub">' + h(renewName(r)) + ' · ' + h(frHidden() ? frRp(0) : formatRp(renewSum(r))) + ' · ' + h(fmtShort(new Date(r.createdAt))) + '</p>' + renewWho(r) + window.gcRenewHtml(r) + '</div>' +
+          (window.gcRenewLocked(r) ? '<span class="li-sub">Menunggu pemilik</span></div>' : '<div class="row' + (window.gcRenewTo(r) || r.giziId ? ' gc-act' : '') + '" style="gap:8px"><button type="button" class="btn btn-outline" onclick="window.renewalDecide(\'' + h(r.id) + '\', false)">Tolak</button>' +
           '<button type="button" class="btn btn-primary" onclick="window.renewalDecide(\'' + h(r.id) + '\', true)">' + icon('check') + 'Setujui</button></div></div>');
-      }).join('') + '</div><p class="hint" style="margin-top:8px">Setujui setelah pembayaran diterima: sesi klien direset sesuai paket dan transaksi dicatat.</p></div>';
+      }).join('') + '</div><p class="hint" style="margin-top:8px">Setujui setelah pembayaran diterima.</p></div>';
   }
   window.loadRenewals = function () {
     return adminCall('getRenewalRequests').then(function (r) { window.renewals = r || []; window.renderDashboard(); })
@@ -9767,7 +9786,7 @@
     const r = (window.renewals || []).find(x => x.id === id);
     if (!r) return;
     const msg = approve
-      ? 'Setujui perpanjangan <b>' + h(r.name) + '</b> (' + h(r.packageName) + ')? Sesi klien direset ke paket baru dan transaksi dicatat. Pastikan pembayaran sudah diterima.' + window.gcRenewHtml(r)
+      ? 'Setujui perpanjangan <b>' + h(r.name) + '</b> (' + h(renewName(r)) + ')? ' + renewDoes(r) + ' Pastikan pembayaran sudah diterima.' + renewWho(r) + window.gcRenewHtml(r)
       : 'Tolak permintaan perpanjang <b>' + h(r.name) + '</b>? Data klien tidak berubah.';
     window.showConfirmModal(msg, function () {
       // Antrean simpan (nomor pesanan + catatan Idem): kartu hilang sekarang; sesi & transaksi baru dimuat setelah server selesai.
@@ -10364,7 +10383,7 @@
     return insightHeroHtml({ slim: true, eyebrow: 'Akunmu', stats: stats, text: (q.me.name || '') + ' · ' + (q.me.packageName || 'Member XNK'), actions: '<button type="button" class="btn btn-on-ink btn-sm" onclick="window.openMyProfile()">' + icon('user-round') + 'Profil</button>' });
   }
   function catalogHeroHtml() {
-    if (!window.publicLoggedMember) return '';
+    if (!window.publicLoggedMember || bpGiziOnly()) return '';
     const q = insQuota();
     return insightHeroHtml({ slim: true, eyebrow: 'Paketmu sekarang', stats: [{ v: String(q.rem), d: 'dari ' + q.total, l: 'Sisa sesi' }], text: q.me.packageName || 'Member XNK', actions: '<button type="button" class="btn btn-on-ink btn-sm" onclick="window.openRenewSheet()">' + icon('repeat') + 'Perpanjang / beli paket</button>' });
   }
@@ -10829,7 +10848,8 @@
       '<p class="num" style="font-size:var(--fs-4xl);font-weight:800;letter-spacing:-0.03em;line-height:1.1;margin-top:8px">' + h(NUT_N(t.kal)) + ' kkal</p>' +
       '<p class="makan-meta">' + h(NUT_GOALS_L[t.goal] || '') + ' · protein ' + h(NUT_N(t.protein)) + ' g · karbo ' + h(NUT_N(t.karbo)) + ' g · lemak ' + h(NUT_N(t.lemak)) + ' g</p></section>';
     // Kartu hitam: cincin kalori + sisa + makro hari ini.
-    if (!isPlan) html += window.rgMineHtml();   // Fase AT: slide dari dietisien
+    html += bpGraceHtml();   // paket gizi baru berakhir: 7 hari terakhir rencana makan
+    if (!isPlan) html += window.rgMineHtml() + ptgMineHtml();   // Fase AT: slide dari dietisien
     if (!isPlan) html += '<section class="card-ink gfx-kontur makan-hero"><div class="makan-top"><div class="ring-wrap makan-ring"><svg viewBox="0 0 120 120"><circle class="ring-track" cx="60" cy="60" r="52" fill="none" stroke-width="10"/><circle class="ring-fill" cx="60" cy="60" r="52" fill="none" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + (C * (1 - Math.min(1, eaten.kal / (t.kal || 1)))).toFixed(1) + '"/></svg>' +
       '<div class="ring-center"><span class="num makan-num">' + h(NUT_N(eaten.kal)) + '</span><span class="eyebrow">dari ' + h(NUT_N(t.kal)) + '</span></div></div>' +
       '<div class="makan-sum"><span class="ih-eyebrow">Makan hari ini</span><p class="makan-left" id="nut-eaten-line">' + (left >= 0 ? 'Sisa ' + h(NUT_N(left)) + ' kkal' : 'Lebih ' + h(NUT_N(-left)) + ' kkal') + '</p>' +
@@ -11724,105 +11744,7 @@
   };
 
   // ── PORTAL: paket & coach ─────────────────────────────────────────────────
-  function renderCatalog() {
-    const el = $('view-public-catalog');
-    const cats = [...new Set(window.priceListData.map(p => p.kategori).filter(Boolean))];
-    if (!cats.length) { setHTML(el, '<div class="page-head"><div><h2 class="page-title">Paket latihan</h2></div></div>' + emptyState('package', 'Belum ada paket', 'Paket latihan akan tampil di sini.')); return; }
-    if (cats.indexOf(window.currentClientType) === -1) window.currentClientType = cats[0];
-    const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-    let html = (catalogHeroHtml() ? '<div style="margin-bottom:var(--gap)">' + catalogHeroHtml() + '</div>' : '') + '<div class="page-head"><div><h2 class="page-title">Paket latihan</h2><p class="page-sub">Pilih paket, lalu konfirmasi pembayaran dengan coach lewat WhatsApp.</p>' +
-      (window.publicLoggedMember ? '<button type="button" class="btn btn-primary" id="catalog-renew-btn" style="margin-top:12px" onclick="window.openRenewSheet()">' + icon('repeat') + 'Perpanjang paketku</button>'
-        : '<button type="button" class="btn btn-outline btn-sm" style="margin-top:12px" onclick="window.navigate(\'public-login\')">' + icon('arrow-left') + 'Sudah member? Masuk</button>') + '</div>' +
-      (cats.length > 1 ? '<div class="seg ink" id="category-button-container">' + '<span class="seg-thumb"></span>' + cats.map(function (c, i) {
-        return '<button type="button" class="cat-btn' + (c === window.currentClientType ? ' active' : '') + '" data-category="' + h(c) + '" onclick="window.setPriceCategory(this.getAttribute(\'data-category\'),' + i + ')">' + h(cap(c)) + '</button>';
-      }).join('') + '</div>' : '') + '</div>';
-    html += '<div class="cards-grid three stagger" id="pricelist-container"></div>';
-    setHTML(el, html);
-    moveSegThumb($('category-button-container'));
-    window.renderPriceList();
-  }
-  window.renderPriceCategories = function () { if (window.currentView === 'public-catalog') renderCatalog(); };
-  window.setPriceCategory = function (cat) {
-    window.currentClientType = cat;
-    document.querySelectorAll('#category-button-container .cat-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-category') === cat));
-    moveSegThumb($('category-button-container'));
-    window.renderPriceList();
-  };
-  window.renderPriceList = function () {
-    const el = $('pricelist-container');
-    if (!el) return;
-    const list = window.priceListData.filter(p => p.kategori === window.currentClientType);
-    setHTML(el, list.length ? list.map(function (p, i) {
-      const featured = i === 1 && list.length > 2;
-      return '<div class="' + (featured ? 'card-ink' : 'card') + ' pkg-card">' +
-        '<div class="row-between"><span class="avatar ' + (featured ? '' : 'ink') + '" style="border-radius:14px">' + icon('dumbbell') + '</span>' + (featured ? '<span class="pill solid">Terpopuler</span>' : '') + '</div>' +
-        '<div><h3 class="section-title" style="font-size:var(--fs-xl)">' + h(p.namaPaket) + '</h3><p class="' + (featured ? 'muted' : 'li-sub') + '" style="margin-top:4px">' + h((p.jumlahSesi ? p.jumlahSesi + ' sesi' : 'Sesi fleksibel') + (p.durasi ? ' · ' + p.durasi : '')) + '</p></div>' +
-        (p.tipe === 'kelas' ? classBadgeHtml(p) : '') +
-        '<p class="pkg-price num">' + h(formatRp(p.harga)) + '</p>' +
-        (p.deskripsi ? '<p class="' + (featured ? 'muted' : 'li-sub') + '">' + h(p.deskripsi) + '</p>' : '') +
-        (Array.isArray(p.benefit) && p.benefit.length ? '<ul class="benefits"' + (featured ? ' style="color:var(--on-ink)"' : '') + '>' + p.benefit.map(b => '<li>' + icon('check') + '<span' + (featured ? ' style="color:var(--on-ink)"' : '') + '>' + h(b) + '</span></li>').join('') + '</ul>' : '') +
-        (window.lockOmitHtml ? window.lockOmitHtml(p, featured) : '') +
-        '<button type="button" class="btn ' + (featured ? 'btn-on-ink' : 'btn-primary') + ' btn-block" style="margin-top:auto" data-pkg="' + h(String(p.id)) + '"' + (classFull(p) ? ' disabled' : '') + ' onclick="window.pickCatalogPkg(this.getAttribute(\'data-pkg\'))">' + (classFull(p) ? 'Kelas penuh' : (p.tipe === 'kelas' ? 'Ikut kelas' : 'Pilih paket')) + '</button></div>';
-    }).join('') : emptyState('package', 'Belum ada paket', 'Belum ada paket di kategori ini.'));
-    staggerIndex(el);
-  };
-
-  window.pickCatalogPkg = function (id) {
-    if (window.publicLoggedMember) window.openRenewSheet(id); else window.openRegistrationModal(id);
-  };
-  window.openRegistrationModal = function (id) {
-    const p = window.priceListData.find(x => String(x.id) === String(id));
-    if (!p) return;
-    const cat = String(window.currentClientType || p.kategori || '');
-    $('reg-status-label').textContent = 'Kategori ' + cat;
-    $('reg-package-name').textContent = p.namaPaket + ' · ' + (p.jumlahSesi ? p.jumlahSesi + ' sesi' : 'fleksibel');
-    $('reg-package-price').textContent = formatRp(p.harga);
-    $('reg-data-package-id').value = p.id;
-    $('reg-data-package').value = p.namaPaket;
-    $('reg-data-sessions').value = p.jumlahSesi ? parseInt(p.jumlahSesi, 10) : 1;
-    $('reg-data-price').value = formatRp(p.harga);
-    $('reg-data-type').value = cat;
-    fillCoachSelect('reg-coach-field', 'reg-coach');
-    const me = window.publicLoggedMember;
-    if (me) { $('reg-name').value = me.name || ''; $('reg-phone').value = String(me.phone || '').replace(/^62/, ''); }
-    else if (window._pendingPhone) $('reg-phone').value = String(window._pendingPhone).replace(/^\+?62/, '').replace(/^0/, '');
-    openSheet('modal-public-register');
-  };
-
-  window.submitRegistration = function (e) {
-    e.preventDefault();
-    const data = { name: $('reg-name').value, phone: phoneIn($('reg-phone')), goal: $('reg-goal').value, packageId: $('reg-data-package-id').value };
-    if (!$('reg-coach-field').classList.contains('hide')) {
-      data.coachId = $('reg-coach').value;
-      if (!data.coachId) { window.showToast('Pilih coach dulu.'); $('reg-coach').focus(); return; }
-    }
-    const pkgName = $('reg-data-package').value, sessions = $('reg-data-sessions').value, price = $('reg-data-price').value, type = $('reg-data-type').value;
-    const done = busy(e.target.querySelector('button[type=submit]'), 'Memproses…');
-    publicCall('registerNewClient', data).then(function (res) {
-      done();
-      window.closeModal();
-      const text = 'Halo Coach, saya ' + data.name + (res.status === 'exists' ? ' (sudah terdaftar) ingin perpanjang paket PT.' : ' ingin mendaftar PT.') +
-        '\n\n*Detail pendaftaran:*\nKategori: ' + String(type).toUpperCase() + '\nPaket: ' + pkgName + ' (' + sessions + ' sesi)\nGoal: ' + data.goal +
-        '\n\n*Total tagihan: ' + price + '*\n\nMohon info nomor rekening pembayarannya ya Coach. Terima kasih!';
-      window.showWaPrompt(window.waUrl(window.coachPhoneById(data.coachId), text), 'Kirim detail pendaftaran ke Coach lewat WhatsApp.');
-      if (res.status === 'exists') {
-        window.showToast('Nomor ini sudah terdaftar. Coach akan memproses perpanjanganmu.', 'info');
-        if (!window.publicLoggedMember) window.navigate('public-login');
-        return;
-      }
-      window.showToast('Pendaftaran berhasil! Berikutnya masuk dengan nomor WhatsApp-mu.', 'party-popper');
-      if (res.token && res.member) { _lsSet(MEMBER_TOKEN_KEY, res.token); window.setPublicMember(res.member); window.loadPublicData(); }
-      else window.navigate('public-login');
-    }).catch(function (err) {
-      done();
-      if (/Coach sedang penuh/.test(String(err && err.message || ''))) {   // Fase AF: batas klien paket coach
-        window.closeModal();
-        window.showWaPrompt(window.waUrl(window.coachPhoneById(data.coachId), 'Halo Coach, saya ' + data.name + ' ingin mendaftar PT (' + pkgName + '). Apakah masih ada tempat?'), 'Coach sedang penuh. Tanyakan tempat kosong langsung ke coach lewat WhatsApp.');
-        return;
-      }
-      window.showToast(waitErr(err, 'Gagal mendaftar: '));
-    });
-  };
+  // Halaman Paket, kartu paket, dan pendaftaran dari katalog ada di part 66.
 
   // Halaman profil coach: dipakai portal klien dan pratinjau panel ("Lihat seperti klien").
   function coachStatusChip(st) {
@@ -14032,11 +13954,12 @@
     else if (kind === 'makan') window.navigate('public-food');
     else if (kind === 'gizi-data') window.openNutOnb();
     else if (kind === 'asesmen') window.agMineOpen();   // Fase AT
+    else if (kind === 'cekgizi') window.ptgMineOpen();
     else if (kind === 'pr') window.openTaskDone(ref);
     else if (kind === 'booking') window.handleFabClick();
     else if (kind === 'nilai') { const el = $('pub-feedback-slot'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (kind === 'evaluasi') window.openPackageEval();
-    else if (kind === 'perpanjang') window.openRenewSheet();
+    else if (kind === 'perpanjang') window.openRenewSheet('', ref === 'gizi' ? 'gizi' : '');
     else if (kind === 'tagihan') window.kpGo();
   };
 
@@ -14070,6 +13993,8 @@
     const mine = window.schedules.filter(s => String(s.memberId) === String(me.id));
     const next = mine.filter(s => !isDone(s) && new Date(s.end || s.start) > new Date()).sort(byStart)[0];
     let html = pxHead('Hari ini', fmtDate(new Date())) + '<div class="px-band gfx-kontur"><p class="px-date">' + h(fmtDate(new Date())) + '</p></div><div class="px-col">';
+    if (bpGiziOnly() && !next) html += bpGiziCard(me, true);
+    else {
     html += '<section class="card-ink gfx-geo next-x px-hang" id="pub-next-session-card"' + (next ? ' data-start="' + h(next.start) + '"' : '') + '>' +
       '<div class="ih-head"><span class="ih-eyebrow">Sesi berikutnya</span>' + (next ? statusInfo(next).pill : '') + '</div>';
     const calBtn = next ? '<button type="button" class="btn btn-on-ink-ghost nx-ico" id="pub-next-cal" onclick="window.openAddToCalendar([\'' + h(next.id) + '\'])" aria-label="Tambah ke kalender">' + icon('calendar-plus') + '</button>' : '';
@@ -14086,19 +14011,21 @@
         '<button type="button" class="btn btn-on-ink-ghost" onclick="window.navigate(\'calendar\')">' + icon('calendar-days') + 'Jadwal</button></div>';
     }
     html += '</section>';
+    }
     html += window.myHoldCardHtml();   // Fase AD1: cuti / permintaan cuti
     html += window.kabarCardHtml();   // Fase AS: tawaran pengingat (hilang sesudah dijawab)
     // Desktop (Fase Y): kartu nilai sesi pindah ke kolom kanan supaya dua kolom sama tinggi (tanpa ruang kosong besar).
     const fbSlot = '<div id="pub-feedback-slot">' + feedbackCardHtml() + '</div>', deskNow = window.deskIs && window.deskIs();
     if (!deskNow) html += fbSlot;
-    html += '<div class="px-stack" style="gap:10px" id="pub-todo">' + todoHtml() + '</div></div><div class="px-col">';
+    html += '<div class="px-stack" style="gap:10px" id="pub-todo">' + todoHtml() + '</div><div class="px-stack" style="gap:10px" id="pub-goals">' + ptgGoalsHtml() + '</div></div><div class="px-col">';
     html += '<div class="card" id="pub-weekx">' + weekStripHtml() + '</div>';
     if (deskNow) html += fbSlot;
     // Kartu paket: sisa sesi + status perpanjangan (peringatan sisa sedikit, menunggu konfirmasi, sudah diperpanjang) + tagihan.
-    html += '<section class="card-ink gfx-kontur" id="pub-pack-card"><div class="ih-head"><span class="ih-eyebrow">' + h(me.packageName || 'Paket') + '</span>' +
+    if (!bpGiziOnly()) html += '<section class="card-ink gfx-kontur" id="pub-pack-card"><div class="ih-head"><span class="ih-eyebrow">' + h(me.packageName || 'Paket') + '</span>' +
       '<button type="button" class="link-btn" style="color:inherit" onclick="window.navigate(\'public-pack\')">Paket saya' + icon('chevron-right') + '</button></div>' +
       (total ? '<p style="font-size:var(--fs-2xl);font-weight:800;letter-spacing:-0.02em;margin-top:8px">Sisa <span id="pub-dash-remaining">' + rem + '</span> dari <span id="pub-dash-total">' + total + '</span> sesi</p>' : '') +
       '<div id="pub-renew-slot">' + renewNoticeHtml(rem, total) + '</div><div id="pub-bill-slot"></div></section>';
+    if (me.gizi && !bpGiziOnly()) html += bpGiziCard(me, true);
     html += '<div class="card hide" id="pub-today-wl"></div></div>';
     setHTML(el, '<div class="px-wrap px-stack px-2col">' + html + '</div>');
     renderTodayWorkout(); renderBillSlot();
@@ -14215,7 +14142,7 @@
     const n = window.myNutrition, t = n && n.target, eaten = n && n.log && n.log.totals ? n.log.totals.kal : 0;
     const tile = (kind, ic, title, sub, ink) => '<button type="button" class="px-tile' + (ink ? ' ink' : '') + '" onclick="window.clientQuick(\'' + kind + '\')">' + icon(ic) + '<b>' + h(title) + '</b><span>' + h(sub) + '</span></button>';
     setHTML('quick-client-body', '<div class="px-tiles">' +
-      tile('booking', 'calendar-plus', 'Booking sesi', total ? 'Sisa ' + rem + ' sesi' : 'Pilih hari dan jam', true) +
+      (bpGiziOnly() ? '' : tile('booking', 'calendar-plus', 'Booking sesi', total ? 'Sisa ' + rem + ' sesi' : 'Pilih hari dan jam', true)) +
       tile('workout', 'dumbbell', 'Mulai latihan', w && w.next ? 'Berikutnya: ' + w.next : 'Rutinitas atau kosong') +
       (nutTabOn() ? tile('food', 'utensils', 'Catat makan', t && t.ok ? 'Sisa ' + Math.max(0, Math.round(t.kal - eaten)) + ' kkal' : 'Buku harian makan') : '') +
       tile('measure', 'scale', 'Catat ukuran', 'Berat dan lingkar badan') + '</div>' +
@@ -14244,41 +14171,14 @@
     if (!el || !window.publicLoggedMember) return;
     setHTML(el, pxHead('Rencana makan', 'Target, menu, belanja, dan angka tubuh') + '<div id="pub-plan-pane">' + makanInner('plan') + '</div>');
   };
-  // ── Paket saya: paket aktif, sisa sesi, status perpanjangan, tagihan ──
-  window.renderPublicPack = function () {
-    const el = $('view-public-pack'), me = window.publicLoggedMember;
-    if (!el || !me) return;
-    const total = Number(me.totalSessions) || 0, used = Number(me.usedSessions) || 0, rem = Math.max(0, total - used);
-    const r = window.myRenewal, wait = r && r.status === 'menunggu';
-    const rp = n => curIdr() ? 'Rp ' + String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : fmtCur(n);
-    let html = pxHead('Paket saya', '') + '<div class="px-band gfx-kontur"></div><div class="px-col"><section class="card-ink gfx-geo px-hang" id="pack-hero"><span class="ih-eyebrow">Paket aktif</span>' +
-      '<p style="font-size:var(--fs-2xl);font-weight:800;letter-spacing:-0.02em;margin-top:6px;max-width:calc(100% - 72px)">' + h(me.packageName || 'Belum ada paket') + '</p>';
-    if (total) html += '<p style="margin-top:14px;font-weight:700"><span class="num" style="font-size:var(--fs-3xl);font-weight:800">' + rem + '</span> dari ' + total + ' sesi tersisa</p>' +
-      '<div class="px-bar" style="margin-top:10px"><i style="display:block;height:100%;width:' + Math.round(used / total * 100) + '%"></i></div>' +
-      '<p class="li-sub" style="margin-top:8px">' + used + ' sesi sudah dijalani' + (rem <= 2 ? (rem ? ' · sisa sedikit' : ' · kuota habis') : '') + '</p>';
-    else if (me.packageName) html += '<p class="li-sub" style="margin-top:10px">Paket tanpa batas jumlah sesi.</p>';
-    html += '<div class="nx-actions">' + (wait ? '<button type="button" class="btn btn-on-ink" onclick="window.renewResend()">' + icon('message-circle') + 'Kirim ulang WA</button>'
-      : '<button type="button" class="btn btn-on-ink" id="pack-renew" onclick="window.openRenewSheet()">' + icon('repeat') + 'Perpanjang</button>') +
-      '<button type="button" class="btn btn-on-ink-ghost" onclick="window.navigate(\'public-catalog\')">' + icon('package') + 'Paket lain</button></div></section>';
-    if (wait) html += '<div class="notice" id="pack-pending">' + icon('clock') + '<div class="grow"><p class="li-title">Menunggu konfirmasi</p><p class="li-sub">' + h(r.packageName || 'Paket') + ' sudah diminta. Coach mengaktifkannya setelah pembayaran diterima.</p></div></div>';
-    else if (r && r.status === 'disetujui' && r.decidedAt && Date.now() - new Date(r.decidedAt).getTime() < 3 * 86400000)
-      html += '<div class="notice" id="pack-done">' + icon('check-circle-2') + '<div class="grow"><p class="li-title">Paket sudah diperpanjang</p><p class="li-sub">' + h(r.packageName || '') + '</p></div></div>';
-    html += '</div><div class="px-col">';
-    const bills = Array.isArray(window.myBills) ? window.myBills : [];
-    if (bills.length) html += '<div class="px-sec"><p class="px-eyebrow">Tagihan</p></div>' + window.kpPackHtml(bills);
-    html += '<div class="px-tiles"><button type="button" class="px-tile" onclick="window.navigate(\'calendar\')">' + icon('calendar-days') + '<b>Jadwal</b><span>Sesi mendatang dan selesai</span></button>' +
-      '<button type="button" class="px-tile" onclick="window.navigate(\'public-coaches\')">' + icon('dumbbell') + '<b>Coach</b><span>Profil, jam, chat</span></button></div></div>';
-    html += packDeskHtml(me);
-    setHTML(el, '<div class="px-wrap px-stack px-2col">' + html + '</div>');
-    paintIcons();
-  };
+  // Paket saya ada di part 66.
   // Desktop saja (disembunyikan di HP lewat .desk-x): paket lain sebagai kisi kecil + sesi terakhir, supaya halaman tidak kosong.
   function packDeskHtml(me) {
-    const pk = (window.priceListData || []).filter(p => p.aktif !== false && String(p.namaPaket) !== String(me.packageName || '')).slice(0, 6);
+    const pk = (window.priceListData || []).filter(p => p.aktif !== false && String(p.namaPaket) !== String(me.packageName || '') && !(me.gizi && String(p.id) === String(me.gizi.packageId))).slice(0, 6);
     const mine = (window.schedules || []).filter(s => String(s.memberId) === String(me.id));
     const past = mine.filter(s => isDone(s) || new Date(s.end || s.start) <= new Date()).sort((a, b) => new Date(b.start) - new Date(a.start)).slice(0, 8);
     return '<div class="px-col desk-x"><div class="card" id="pack-others"><div class="px-sec" style="margin-bottom:10px"><h3>Paket lain</h3><button type="button" class="link-btn" onclick="window.navigate(\'public-catalog\')">Lihat semua</button></div>' +
-      (pk.length ? '<div class="pk-mini-grid">' + pk.map(p => '<div class="pk-mini"><b class="truncate">' + h(p.namaPaket) + '</b><span class="li-sub">' + h(p.jumlahSesi ? p.jumlahSesi + ' sesi' : 'Sesi fleksibel') + '</span>' +
+      (pk.length ? '<div class="pk-mini-grid">' + pk.map(p => '<div class="pk-mini"><b class="truncate">' + h(p.namaPaket) + '</b><span class="li-sub">' + h(pkgSub(p)) + '</span>' +
         '<span class="num pk-mini-price">' + h(formatRp(p.harga)) + '</span><button type="button" class="btn btn-secondary btn-sm" data-pkg="' + h(String(p.id)) + '" onclick="window.pickCatalogPkg(this.getAttribute(\'data-pkg\'))">Pilih</button></div>').join('') + '</div>'
         : '<p class="li-sub">Belum ada paket lain.</p>') + '</div></div>' +
       '<div class="px-col desk-x"><div class="card" id="pack-recent"><div class="px-sec" style="margin-bottom:8px"><h3>Sesi terakhir</h3><span>' + mine.filter(s => isDone(s)).length + ' selesai</span></div>' +
@@ -14361,6 +14261,7 @@
     const jr = $('pub-journey'); if (jr) setHTML(jr, journeyHeroHtml());
     const mo = $('pub-moments'); if (mo) setHTML(mo, momentsCardHtml());
     const td = $('pub-todo'); if (td) setHTML(td, todoHtml());
+    ptgPaint();
     const wk = $('pub-weekx'); if (wk) setHTML(wk, weekStripHtml());
     if (window.currentView === 'public-more' && $('pub-athlete')) renderPublicMore();
     if (ui.mode === 'public') renderTopbarActions();
@@ -14676,36 +14577,33 @@
 
   // ── Daftar lima langkah (Fase X, T-1910): nama → paket & coach (akun dibuat di sini) → jadwal pertama → tubuh & tujuan → form kesehatan.
   // Langkah 3–5 memakai layar yang sudah ada dan boleh "Nanti saja" (yang dilewati muncul di lonceng dan Tugas hari ini).
-  const regx = { step: 0, phone: '', name: '', goal: '', pkg: '', coach: '', resume: 0 };
-  const REG_T = ['', 'Nama', 'Paket & coach', 'Jadwal pertama', 'Tubuh & tujuan', 'Form kesehatan'];
-  window.regOpen = function (phone) {
-    Object.assign(regx, { step: 1, phone: phoneIn(phone || window._pendingPhone || ''), name: '', goal: '', pkg: '', coach: '', resume: 0 });
-    if (!regx.phone) { window.navigate('public-login'); return; }
+  const regx = { step: 0, phone: '', name: '', goal: '', resume: 0 };
+  const REG_T = ['', 'Nama', 'Paket', 'Jadwal', 'Tubuh & tujuan', 'Form kesehatan'];
+  // Dari halaman Paket (preId): nomor diketik di langkah 1 dan paketnya sudah terpilih.
+  window.regOpen = function (phone, preId) {
+    Object.assign(regx, { step: 1, phone: phoneIn(phone || window._pendingPhone || ''), ask: false, name: '', goal: '', resume: 0 });
+    regx.ask = !regx.phone;
+    if (regx.ask && !preId) { window.navigate('public-login'); return; }
+    bpStart('reg', preId);
     regDraw();
     openSheet('sheet-reg');
   };
   window.regClose = function () { regx.resume = 0; window.closeModal(); };
-  function regPkgs() { return (window.priceListData || []).filter(p => p && p.aktif !== false && !classFull(p)); }
   function regDraw() {
-    const st = regx.step, multi = !window.isSoloCoach() && window.coaches.length > 1;
+    const st = regx.step;
+    $('reg-x-foot').classList.add('hide'); $('sheet-reg').classList.remove('bp-wide');
     $('reg-x-title').textContent = 'Langkah ' + st + ' dari 5 · ' + REG_T[st];
     setHTML('reg-x-bar', [1, 2, 3, 4, 5].map(i => '<i' + (i <= st ? ' class="on"' : '') + '></i>').join(''));
     const later = n => '<button type="button" class="btn btn-ghost btn-block" id="reg-later" onclick="window.regGo(' + n + ')">Nanti saja</button>';
     let html = '';
     if (st === 1) {
-      html = '<p class="li-sub">Nomor +' + h(regx.phone.replace(/^\+/, '')) + ' belum terdaftar. Butuh sekitar satu menit.</p>' +
+      html = (regx.ask ? '<div class="field"><label class="label" for="reg-x-phone">Nomor WhatsApp</label><div class="input-affix"><span class="affix">+62</span><input class="input num" id="reg-x-phone" type="tel" autocomplete="tel-national" placeholder="8123456789" value="' + h(String(regx.phone).replace(/^\+?62/, '')) + '"></div></div>'
+          : '<p class="li-sub">Nomor +' + h(regx.phone.replace(/^\+/, '')) + ' belum terdaftar. Butuh sekitar satu menit.</p>') +
         '<div class="field"><label class="label" for="reg-x-name">Nama lengkap</label><input class="input" id="reg-x-name" type="text" autocomplete="name" maxlength="100" value="' + h(regx.name) + '"></div>' +
-        '<div class="field"><label class="label" for="reg-x-goal">Tujuan latihan</label><input class="input" id="reg-x-goal" type="text" maxlength="200" placeholder="Contoh: lebih bugar dan kuat" value="' + h(regx.goal) + '"></div>' +
+        '<div class="field"><label class="label" for="reg-x-goal">Tujuan</label><input class="input" id="reg-x-goal" type="text" maxlength="200" placeholder="Contoh: lebih bugar dan kuat" value="' + h(regx.goal) + '"></div>' +
         '<p class="err" id="reg-x-err" role="alert"></p><button type="button" class="btn btn-primary btn-lg btn-block" id="reg-x-next" onclick="window.regNext()">Lanjut</button>';
     } else if (st === 2) {
-      const list = regPkgs();
-      html = '<div class="stack" style="gap:8px" id="reg-x-pkgs">' + (list.length ? list.map(p =>
-        '<button type="button" class="bk-opt' + (String(p.id) === regx.pkg ? ' on' : '') + '" aria-pressed="' + (String(p.id) === regx.pkg) + '" data-id="' + h(String(p.id)) + '" onclick="window.regPick(\'pkg\',this.dataset.id)"><span class="grow" style="min-width:0"><b class="truncate" style="display:block">' + h(p.namaPaket) + '</b>' +
-        '<span class="li-sub">' + h((p.jumlahSesi ? p.jumlahSesi + ' sesi' : 'Fleksibel') + (p.durasi ? ' · ' + p.durasi : '')) + '</span></span><b class="num">' + h(formatRp(p.harga)) + '</b></button>').join('') : '<p class="li-sub">Belum ada paket yang bisa dipilih.</p>') + '</div>';
-      if (multi) html += '<div class="px-sec"><p class="px-eyebrow">Coach</p></div><div class="stack" style="gap:8px" id="reg-x-coaches">' + window.coaches.map(c =>
-        '<button type="button" class="bk-opt' + (String(c.id) === regx.coach ? ' on' : '') + '" aria-pressed="' + (String(c.id) === regx.coach) + '" data-id="' + h(String(c.id)) + '" onclick="window.regPick(\'coach\',this.dataset.id)"><b class="grow">' + h(c.name) + '</b></button>').join('') + '</div>';
-      html += '<p class="hint">Pembayaran dikonfirmasi coach lewat WhatsApp. Akun dibuat di langkah ini.</p><p class="err" id="reg-x-err" role="alert"></p>' +
-        '<div class="btn-row"><button type="button" class="btn btn-ghost btn-lg" onclick="window.regGo(1)">Kembali</button><button type="button" class="btn btn-primary btn-lg" id="reg-x-next" onclick="window.regNext()">Daftar</button></div>';
+      bpDraw(); return;   // pilih paket, orang, ringkasan (part 66)
     } else {
       const card = (ic, title, text, btn, fn) => '<section class="card-ink gfx-geo"><span class="ih-eyebrow">' + h(REG_T[st]) + '</span><p class="px-hero-t">' + h(title) + '</p><p class="li-sub" style="margin-top:8px;max-width:calc(100% - 72px)">' + h(text) + '</p>' +
         '<div class="nx-actions"><button type="button" class="btn btn-on-ink" id="reg-x-do" onclick="window.regDo(\'' + fn + '\')">' + icon(ic) + h(btn) + '</button></div></section>';
@@ -14718,21 +14616,22 @@
     paintIcons();
   }
   window.regGo = function (n) { const a = $('reg-x-name'); if (a) { regx.name = a.value; regx.goal = $('reg-x-goal').value; } regx.step = n; regDraw(); };
-  window.regPick = function (k, v) { regx[k] = String(v); regDraw(); };
   window.regNext = function () {
     const err = t => { $('reg-x-err').textContent = t; };
     if (regx.step === 1) {
       regx.name = $('reg-x-name').value.replace(/\s+/g, ' ').trim(); regx.goal = $('reg-x-goal').value.trim();
       if (!regx.name) { err('Nama wajib diisi.'); $('reg-x-name').focus(); return; }
-      if (!regx.goal) { err('Tulis tujuan latihan, singkat saja.'); $('reg-x-goal').focus(); return; }
+      if (!regx.goal) { err('Tulis tujuanmu, singkat saja.'); $('reg-x-goal').focus(); return; }
+      if (regx.ask) {
+        regx.phone = phoneIn($('reg-x-phone'));
+        if (String(regx.phone).replace(/\D/g, '').length < 10) { err('Nomor WhatsApp belum lengkap.'); $('reg-x-phone').focus(); return; }
+      }
       regx.step = 2; regDraw(); return;
     }
-    const multi = !window.isSoloCoach() && window.coaches.length > 1;
-    const p = regPkgs().find(x => String(x.id) === regx.pkg);
-    if (!p) { err('Pilih paket dulu.'); return; }
-    if (multi && !regx.coach) { err('Pilih coach dulu.'); return; }
-    const data = { name: regx.name, phone: regx.phone, goal: regx.goal, packageId: regx.pkg };
-    if (multi) data.coachId = regx.coach;
+    const b = bpOrder(), data = { name: regx.name, phone: regx.phone, goal: regx.goal, packageId: b.packageId };
+    if (b.coachId) data.coachId = b.coachId;
+    if (b.gizi) data.gizi = b.gizi;
+    const to = b.gizi ? window.coachWa('') : window.coachPhoneById(data.coachId);
     const done = busy($('reg-x-next'), 'Memproses…');
     publicCall('registerNewClient', data).then(function (res) {
       done();
@@ -14741,16 +14640,16 @@
         window.showToast('Nomor ini sudah terdaftar. Masuk dengan nomor yang sama.', 'info');
         window.navigate('public-login'); return;
       }
-      regx.wa = window.waUrl(window.coachPhoneById(data.coachId), 'Halo Coach, saya ' + data.name + ' ingin mendaftar PT.\n\n*Detail pendaftaran:*\nPaket: ' + p.namaPaket + (p.jumlahSesi ? ' (' + p.jumlahSesi + ' sesi)' : '') + '\nGoal: ' + data.goal + '\n\n*Total tagihan: ' + formatRp(p.harga) + '*\n\nMohon info nomor rekening pembayarannya ya Coach. Terima kasih!');
+      regx.wa = window.waUrl(to, 'Halo Coach, saya ' + data.name + ' ingin mendaftar.\n\n*Detail pendaftaran:*\n' + b.lines.join('\n') + '\nTujuan: ' + data.goal + '\n\n*Total tagihan: ' + formatRp(b.total) + '*\n\nMohon info nomor rekening pembayarannya ya Coach. Terima kasih!');
       _lsSet(MEMBER_TOKEN_KEY, res.token);
       window.setPublicMember(res.member);
       window.loadPublicData();
-      regx.step = 3; regDraw();
+      regx.step = b.packageId ? 3 : 4; regDraw();   // gizi saja: belum ada sesi untuk dijadwalkan
     }).catch(function (e) {
       done();
       // Fase AF: coach sudah penuh menurut paketnya. Tanpa akun; ajak menghubungi coach lewat WhatsApp.
       if (/Coach sedang penuh/.test(String(e && e.message || ''))) {
-        const wa = window.waUrl(window.coachPhoneById(data.coachId), 'Halo Coach, saya ' + data.name + ' ingin mendaftar PT (paket ' + p.namaPaket + '). Apakah masih ada tempat?');
+        const wa = window.waUrl(to, 'Halo Coach, saya ' + data.name + ' ingin mendaftar (paket ' + b.name + '). Apakah masih ada tempat?');
         setHTML('reg-x-err', '<span>Coach sedang penuh, jadi pendaftaran belum bisa dibuat. Tanyakan tempat kosong langsung ke coach.</span>' +
           (wa ? ' <a class="btn btn-primary btn-block" style="margin-top:10px" href="' + h(wa) + '" target="_blank" rel="noopener">' + icon('message-circle') + ' Hubungi coach via WhatsApp</a>' : ''));
         return;
@@ -14808,6 +14707,7 @@
     const me = window.publicLoggedMember || {};
     const total = Number(me.totalSessions) || 0, rem = Math.max(0, total - (Number(me.usedSessions) || 0));
     if (v === 'public-dashboard' || v === 'public-food') return fmtDate(new Date());
+    if (v === 'public-pack' && me.giziOnly) return me.gizi ? me.gizi.packageName : '';
     if (v === 'public-pack') return total ? 'Sisa ' + rem + ' dari ' + total + ' sesi' : (me.packageName || '');
     if (v === 'public-more') { const l = window.myX && window.myX.level; return l ? 'Level ' + l.level + ' · ' + l.gelar : ''; }
     if (v === 'public-program') { const d = window.myProgram && window.myProgram.state === 'ok' ? window.myProgram.data : null; return d ? ((d.days || []).length + (d.own || []).length) + ' rutinitas' : ''; }
@@ -15370,15 +15270,15 @@
       '<div class="client-hero-id cp-id">' + avatar(m.photo, m.name, 'lg') + '<div class="grow"><div class="cp-tags">' + statePillHtml(m) + '</div>' +
         (goal ? '<p class="cp-goal">' + h(goal) + '</p>' : '') + '<p class="cp-phone" id="profile-phone">+' + h(m.phone) + '</p></div></div>' +
       // Paket + Perpanjang (keputusan pemilik 2026-11-25: perpanjang milik paket; lembar Klien baru terisi → addMember memperpanjang)
-      '<div class="cp-left client-pkg"><div class="cp-pkg-row"><div class="grow" style="min-width:0"><p class="cp-pkg-name truncate">' + icon('package') + '<span>' + h(m.packageName || 'Paket custom') + '</span></p>' +
+      '<div class="cp-left client-pkg"><div class="cp-pkg-row"><div class="grow" style="min-width:0"><p class="cp-pkg-name truncate">' + icon('package') + '<span>' + h(m.giziOnly ? 'Belum ada paket latihan' : m.packageName || 'Paket custom') + '</span></p>' +
         (total ? '<p class="cp-left-t"><b class="num" id="profile-remaining">' + rem + '</b><span> dari <span id="profile-total">' + total + '</span> sesi</span><span class="cp-left-n"> · ' + done + ' selesai</span></p>'
-          : '<p class="cp-left-t"><b>Tanpa batas sesi</b><span class="cp-left-n"> · ' + done + ' selesai</span><span class="hide" id="profile-remaining">' + rem + '</span><span class="hide" id="profile-total">0</span></p>') + '</div>' +
-        ('<button type="button" class="btn btn-sm cp-renew ' + (total && rem === 0 ? 'btn-inverse' : 'btn-ghost-ink') + '" id="profile-renew" onclick="window.openRenewMember(\'' + id + '\')">' + icon('repeat') + 'Perpanjang</button>') + '</div>' +
-        '<div class="meter cp-meter' + (st === 'empty' ? ' m-empty' : '') + '" aria-hidden="true"><i style="width:' + pct + '%"></i></div>' +
+          : '<p class="cp-left-t' + (m.giziOnly ? ' hide' : '') + '"><b>Tanpa batas sesi</b><span class="cp-left-n"> · ' + done + ' selesai</span><span class="hide" id="profile-remaining">' + rem + '</span><span class="hide" id="profile-total">0</span></p>') + '</div>' +
+        ('<button type="button" class="btn btn-sm cp-renew ' + (total && rem === 0 ? 'btn-inverse' : 'btn-ghost-ink') + '" id="profile-renew" onclick="window.openRenewMember(\'' + id + '\')">' + icon(m.giziOnly ? 'plus' : 'repeat') + (m.giziOnly ? 'Tambah' : 'Perpanjang') + '</button>') + '</div>' +
+        '<div class="meter cp-meter' + (m.giziOnly ? ' hide' : '') + (st === 'empty' ? ' m-empty' : '') + '" aria-hidden="true"><i style="width:' + pct + '%"></i></div>' +
         (nx ? '<p class="cp-left-next">Berikutnya ' + h(fmtShort(new Date(nx.start))) + ' · ' + fmtTime(new Date(nx.start)) + '</p>' : '') +
         // Fase AE: coach klien + Pindah (pemilik saja, saat ada 2+ coach atau klien belum punya coach)
         (!window.isCoachRole() && (window.coaches || []).length > 1 ? '<p class="cp-left-next cp-coach-row">' + icon('dumbbell') + '<span>' + (m.preferredCoachName ? h(window.coachLabel(m.preferredCoachName)) : 'Belum punya coach') + '</span> · ' +
-          '<button type="button" class="cp-link-ink" id="profile-coach-move" onclick="window.mcoachOpen(\'' + id + '\')">' + (m.preferredCoachId ? 'Pindah' : 'Pilih coach') + '</button></p>' : '') + window.gzRowHtml(m) + '</div>' +
+          '<button type="button" class="cp-link-ink" id="profile-coach-move" onclick="window.mcoachOpen(\'' + id + '\')">' + (m.preferredCoachId ? 'Pindah' : 'Pilih coach') + '</button></p>' : '') + window.gzRowHtml(m) + gzPkgHtml(m) + '</div>' +
       '<div class="client-hero-actions cp-acts">' +
         act('', 'message-circle', 'Chat WA', "window.sendToParentWA(this.getAttribute('data-wa'),'')", ' data-wa="' + h(m.phone) + '"') +
         act('', 'calendar-plus', 'Booking', "window.openBookingSheet({memberId:'" + id + "'})") +
@@ -15439,8 +15339,8 @@
     const r = (window.renewals || []).find(x => String(x.id) === String(ref)) || (window.renewals || []).find(x => String(x.memberId) === String(memberId) && x.status === 'menunggu');
     if (!r) { window.showToast('Permintaan ini sudah diputuskan.'); window.cpTodoDrop(memberId, 'perpanjang'); return; }
     $('cpm-title').textContent = 'Minta perpanjang';
-    setHTML('cpm-body', '<div class="stack" style="gap:14px"><div class="card-flat stack" style="gap:2px"><p class="li-title">' + h(r.packageName || 'Paket') + '</p><p class="li-sub">' + h(formatRp(r.harga)) + ' · diminta ' + h(fmtShort(new Date(r.createdAt))) + '</p>' + window.gcRenewHtml(r) + '</div>' +
-      '<p class="hint">Setujui setelah pembayaran diterima: sesi klien direset sesuai paket dan transaksi dicatat.</p>' +
+    setHTML('cpm-body', '<div class="stack" style="gap:14px"><div class="card-flat stack" style="gap:2px"><p class="li-title">' + h(renewName(r) || 'Paket') + '</p><p class="li-sub">' + h(formatRp(renewSum(r))) + ' · diminta ' + h(fmtShort(new Date(r.createdAt))) + '</p>' + renewWho(r) + window.gcRenewHtml(r) + '</div>' +
+      '<p class="hint">Setujui setelah pembayaran diterima. ' + renewDoes(r) + '</p>' +
       (window.gcRenewLocked(r) ? '<p class="li-sub">Menunggu pemilik</p></div>' : '<div class="btn-row"><button type="button" class="btn btn-outline" onclick="window.cpRenewGo(\'' + h(r.id) + '\', false)">Tolak</button><button type="button" class="btn btn-primary" onclick="window.cpRenewGo(\'' + h(r.id) + '\', true)">' + icon('check') + 'Setujui</button></div></div>'));
     openSheet('sheet-cp-more');
   }
@@ -15731,7 +15631,8 @@
     const c = window.careOf ? window.careOf(memberId) : null, wd = wkAdmin[cpmMember];
     const row = (k, ic, label, sub, danger) => '<button type="button" class="cpm-row' + (danger ? ' danger' : '') + '" onclick="window.cpMoreGo(\'' + k + '\')">' + icon(ic) + '<span class="grow"><b>' + h(label) + '</b>' + (sub ? '<span>' + h(sub) + '</span>' : '') + '</span>' + icon('chevron-right') + '</button>';
     const group = (title, rows) => rows ? '<div class="cpm-group"><p class="cpm-h">' + h(title) + '</p><div class="cpm-list">' + rows + '</div></div>' : '';
-    const send = (wd && wd.days && wd.days.length ? row('wa-latihan', 'message-circle', 'Ringkasan latihan', 'Latihan terakhir yang dicatat') : '') +
+    const send = (window.isGizi() ? '' : row('aplikasi', 'smartphone', 'Kirim aplikasi', 'Link aplikasi dan cara pasang')) +
+      (wd && wd.days && wd.days.length ? row('wa-latihan', 'message-circle', 'Ringkasan latihan', 'Latihan terakhir yang dicatat') : '') +
       (c && !c.error && (c.tests || []).length ? row('wa-tes', 'message-circle', 'Hasil tes', 'Hasil tes kebugaran terakhir') : '') +
       (c && !c.error && !c.health ? row('wa-form', 'message-circle', 'Pengingat form kesehatan', 'Minta klien mengisi form') : '');
     const mm = (window.members || []).find(x => String(x.id) === cpmMember) || {};
@@ -15749,7 +15650,7 @@
     const go = {
       pr: () => window.addTaskFor(id), tes: () => window.openCareTests(id), lewat: () => window.workoutOpenAdmin(id, '', '', true), hevy: () => window.hviOpen(id), catatan: () => window.openCareNotes(id),
       sms: () => window.contactClient(id, 'sms'), email: () => window.contactClient(id, 'email'),
-      'wa-latihan': () => window.workoutSummaryWA(id), 'wa-tes': () => window.sendTestResult(id), 'wa-form': () => window.cpHealthRemind(id),
+      aplikasi: () => window.appShareOpen(id), 'wa-latihan': () => window.workoutSummaryWA(id), 'wa-tes': () => window.sendTestResult(id), 'wa-form': () => window.cpHealthRemind(id),
       ubah: () => window.openEditProfileModal(), hapus: () => window.openDeleteConfirmModal(),
       awal: () => window.awalOpen(id), laporan: () => window.reportOpen('admin', id), poster: () => window.posterOpen('kisah', id), tahan: () => window.openHoldSheet(id), kunci: () => window.lockJump()   // Fase AD
     }[k];
@@ -23017,7 +22918,7 @@ window.trDeep = function trDeep(v) {
     return from && to && from !== to ? { from: from.name, to: to.name } : null;
   };
   window.gcRenewHtml = function (r) { const g = window.gcRenewTo(r); return g ? '<p class="li-sub gc-swap"><b>Ganti coach:</b> ' + h(g.from) + ' → ' + h(g.to) + '</p>' : ''; };
-  window.gcRenewLocked = r => window.isCoachRole() && (!!window.gcRenewTo(r) || !(window.members || []).some(x => String(x.id) === String(r.memberId)));   // klien coach lain atau ganti coach: hanya pemilik (server juga menolak)
+  window.gcRenewLocked = r => window.isCoachRole() && (!!r.giziId || !!window.gcRenewTo(r) || !(window.members || []).some(x => String(x.id) === String(r.memberId)));   // klien coach lain atau ganti coach: hanya pemilik (server juga menolak)
   /** Booking pertama klien tanpa coach: server menyimpan coach itu, layar ikut. */
   window.gcKeep = function (id, name) {
     const me = window.publicLoggedMember;
@@ -23540,10 +23441,11 @@ window.trDeep = function trDeep(v) {
   const KB_VIEWS = { jadwal: 'calendar', latihan: 'public-program', pr: 'public-program', makan: 'public-food', paketsaya: 'public-pack' };
   /** cek = true: hanya bertanya apakah tujuan ini dikenal. */
   window.kabarBuka = function (what, id, cek) {
-    const known = !!KB_VIEWS[what] || what === 'booking' || ((what === 'sesi' || what === 'struk' || what === 'ubah') && !!id);
+    const known = !!KB_VIEWS[what] || what === 'booking' || what === 'cekgizi' || ((what === 'sesi' || what === 'struk' || what === 'ubah') && !!id);
     if (cek || !known) return known;
     if (KB_VIEWS[what]) window.navigate(KB_VIEWS[what]);
     else if (what === 'booking') window.bkOpen({});
+    else if (what === 'cekgizi') window.ptgMineOpen();
     else if (what === 'ubah' && schedById(id)) window.openRescheduleModal(id);
     else kbOpen(id);
     return true;
@@ -24509,17 +24411,28 @@ window.trDeep = function trDeep(v) {
     if (!window.dietitians || window.isCoachRole()) return '';
     return '<div class="px-sec gz-sec" id="gz-sec"><h3>Dietisien</h3><button type="button" class="cp-link" onclick="window.gzOpen()">Tambah dietisien</button></div>' +
       (window.dietitians.length ? '<div class="cards-grid three">' + window.dietitians.map(function (g) {
-        return '<button type="button" class="card interactive gz-card' + (g.aktif === false ? ' off' : '') + '" onclick="window.gzOpen(\'' + h(g.id) + '\')">' + avatar('', g.name, 'lg') +
+        return '<button type="button" class="card interactive gz-card' + (g.aktif === false ? ' off' : '') + '" onclick="window.gzOpen(\'' + h(g.id) + '\')">' + avatar(g.photo || '', g.name, 'lg') +
           '<span class="grow"><b class="truncate">' + h(gzName(g)) + '</b><span class="li-sub">' + (g.aktif === false ? 'Nonaktif' : g.hasPin ? 'Bisa login' : 'Belum punya PIN') + '</span></span>' +
           '<span class="gz-n"><b class="num">' + (g.clients || 0) + '</b><span class="li-sub">klien</span></span></button>';
       }).join('') + '</div>' : '<p class="cp-empty">' + icon('salad') + ' Belum ada dietisien.</p>');
   };
-  let gzId = '';
+  let gzId = '', gzB64 = '';
+  // Foto dietisien: dilihat klien saat memilih; dipotong dan diunggah seperti foto coach.
+  window.gzPhoto = function (e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    e.target.value = '';
+    if (!/^image\//.test(file.type)) { window.showToast('Pilih file gambar (JPG/PNG).'); return; }
+    window.cropContext = 'gizi';
+    window.openCropModal(file);
+  };
+  function gzPhotoSet(b64, url) { gzB64 = b64; setHTML('gz-pic', avatar(url, $('gz-name').value, 'xl')); }
   window.gzOpen = function (id) {
     const g = (window.dietitians || []).find(x => x.id === id);
     gzId = g ? g.id : '';
     $('gz-title').textContent = g ? 'Ubah dietisien' : 'Dietisien baru';
-    $('gz-name').value = g ? g.name : ''; $('gz-gelar').value = g ? g.title || '' : ''; $('gz-phone').value = g ? g.phone || '' : '';
+    $('gz-name').value = g ? g.name : ''; $('gz-gelar').value = g ? g.title || '' : ''; $('gz-phone').value = g ? g.phone || '' : ''; $('gz-bio').value = g ? g.bio || '' : '';
+    gzPhotoSet('', g ? g.photo || '' : '');
     setHTML('gz-more', g ? '<button type="button" class="btn btn-outline btn-block" onclick="window.coachPinOpen(\'' + h(g.id) + '\')">' + icon('key-round') + (g.hasPin ? 'Ganti PIN login' : 'Buat PIN login') + '</button>' +
       '<div class="row-between" style="min-height:44px;gap:12px"><span>Aktif</span><label class="toggle"><input type="checkbox" id="gz-on"' + (g.aktif === false ? '' : ' checked') + ' onchange="window.gzActive(this)" aria-label="Aktif"><span></span></label></div>' : '');
     openSheet('sheet-gz');
@@ -24528,7 +24441,9 @@ window.trDeep = function trDeep(v) {
   window.gzSave = function (e) {
     e.preventDefault();
     const isNew = !gzId, done = busy($('gz-save'), 'Menyimpan…');
-    adminCall('saveDietitian', { id: gzId, name: $('gz-name').value, title: $('gz-gelar').value, phone: $('gz-phone').value }).then(function (r) {
+    const data = { id: gzId, name: $('gz-name').value, title: $('gz-gelar').value, phone: $('gz-phone').value, bio: $('gz-bio').value };
+    (gzB64 ? adminCall('uploadCoachPhoto', gzB64, 'dietisien_' + Date.now() + '.jpg', 'image/jpeg').then(function (u) { data.photo = u.url; data.photoId = u.fileId || ''; }) : Promise.resolve()).then(function () { return adminCall('saveDietitian', data); }).then(function (r) {
+      gzB64 = '';
       done(); gzTake(r); window.closeModal();
       window.showToast(isNew ? 'Dietisien ditambah. Buat PIN supaya bisa login.' : 'Dietisien disimpan.');
       if (isNew && r && r.id) setTimeout(function () { window.coachPinOpen(r.id); }, 420);
@@ -24561,7 +24476,7 @@ window.trDeep = function trDeep(v) {
   function gzpDraw() {
     const opt = (id, name, sub, pic) => { const on = id === gzp.pick; return '<button type="button" class="bk-opt' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-id="' + h(id) + '" onclick="window.gzpSet(this.dataset.id)">' + pic +
       '<span class="grow"><b>' + h(name) + '</b>' + (sub ? '<span class="li-sub" style="display:block">' + h(sub) + '</span>' : '') + '</span>' + (on ? icon('check') : '') + '</button>'; };
-    setHTML('gzp-list', window.dietitians.filter(g => g.aktif !== false || g.id === gzp.pick).map(g => opt(g.id, gzName(g), (g.clients || 0) + ' klien', avatar('', g.name, 'sm'))).join('') + opt('', 'Tanpa dietisien', '', ''));
+    setHTML('gzp-list', window.dietitians.filter(g => g.aktif !== false || g.id === gzp.pick).map(g => opt(g.id, gzName(g), (g.clients || 0) + ' klien', avatar(g.photo || '', g.name, 'sm'))).join('') + opt('', 'Tanpa dietisien', '', ''));
   }
   window.gzpSet = function (id) { gzp.pick = String(id); gzpDraw(); };
   window.gzPickSave = function () {
@@ -24946,7 +24861,7 @@ window.trDeep = function trDeep(v) {
     const talk = j => { const s = rgSlides(j, d.slides[j]), sh = d.bagi[j];
       return '<div class="rg-talk"><button type="button" class="rg-play" ' + (s.length ? 'onclick="window.rgPlay(\'' + j + '\')"' : 'disabled') + '>' + icon('presentation') + '<span><b>' + RG_NM[j] + '</b><span>' + (s.length ? s.length + ' slide' : j === 'hasil' ? 'Isi asesmen dulu' : 'Lengkapi data gizi dulu') + '</span></span>' + (s.length ? icon('play') : '') + '</button>' +
         (s.length ? '<div class="rg-share"><span>' + (sh ? 'Dibagikan ' + h(cpDate(sh.tgl)) : 'Belum dibagikan') + '</span>' + (can ? '<span class="rg-sa">' + (sh ? '<button type="button" class="ag-go" onclick="window.rgShare(this,\'' + j + '\',false)">Tarik</button>' : '') + '<button type="button" class="ag-go" onclick="window.rgShare(this,\'' + j + '\',true)">' + (sh ? 'Perbarui' : 'Bagikan') + '</button></span>' : '') + '</div>' : '') + '</div>'; };
-    html += '<div class="rg-talks">' + talk('hasil') + talk('rencana') + '</div>' + window.mgCardHtml(id, d, t) + '<div class="mf-sw" data-id="' + h(id) + '">' + mfSwapsHtml(id) + '</div><div class="rg-grid">';
+    html += '<div class="rg-talks">' + talk('hasil') + talk('rencana') + '</div>' + window.mgCardHtml(id, d, t) + '<div class="mf-sw" data-id="' + h(id) + '">' + mfSwapsHtml(id) + '</div>' + ptgWrap(id) + '<div class="rg-grid">';
     if (c) html += card('', 'calculator', 'Perhitungan', go('Ubah', 'window.rgcOpen()', 'Ubah perhitungan'),
       (c.ok ? row('Rumus', d.def.rumus.find(x => x.k === c.rumus).n) + row('Energi istirahat', rgN(t.bmr), 'kkal') + row('Kebutuhan harian', rgN(t.tdee), 'kkal') + row('Perubahan', rgSign(Math.round((t.kal - t.tdee) / t.tdee * 1000) / 10, '%')) : empty('Rumus yang dipilih memerlukan data tambahan. Ketuk Ubah.')) + (d.cfg ? by(d.hitungOleh) : '<p class="li-sub rg-by">Hitungan bawaan aplikasi</p>'));
     const s = d.sasaran, now = { berat: d.input.kg, pinggang: d.input.pinggang, lemak: d.input.lemak }, tl = { berat: ['Berat', 'kg'], pinggang: ['Pinggang', 'cm'], lemak: ['Lemak tubuh', '%'] };
@@ -26170,7 +26085,7 @@ window.trDeep = function trDeep(v) {
   let gzHub = null, gzHubAt = 0, gzGone = false;
   // Ikon dan satu kata; arti panjangnya ada di label pembaca layar.
   const GZ_ACT = { isi: ['clipboard-check', 'Periksa', 'Periksa asesmen'], belum: ['clipboard-list', 'Asesmen', 'Mulai asesmen'], rencana: ['target', 'Target', 'Buat rencana gizi'],
-    menu: ['send', 'Kirim menu', 'Kirim rencana makan'], saran: ['scale', 'Kalori', 'Putuskan saran kalori'], lewat: ['calendar-clock', 'Perbarui', 'Perbarui sasaran'], tukar: ['shuffle', 'Tukaran', 'Tanggapi tukaran makanan'], tunggu: ['hourglass', 'Menunggu', 'Menunggu klien mengisi asesmen'] };
+    menu: ['send', 'Kirim menu', 'Kirim rencana makan'], saran: ['scale', 'Kalori', 'Putuskan saran kalori'], lewat: ['calendar-clock', 'Perbarui', 'Perbarui sasaran'], cek: ['activity', 'Cek rutin', 'Jawab cek rutin'], tukar: ['shuffle', 'Tukaran', 'Tanggapi tukaran makanan'], tunggu: ['hourglass', 'Menunggu', 'Menunggu klien mengisi asesmen'] };
   const GZ_STEP = [['clipboard-check', 'Asesmen'], ['target', 'Target'], ['utensils', 'Menu']], GZ_ST = ['belum', 'sedang dikerjakan', 'selesai'];
   const gzStepOf = id => (gzHub && gzHub.langkah && gzHub.langkah[String(id)]) || [0, 0, 0], gzNow = id => gzStepOf(id).findIndex(v => v < 2);   // langkah pertama yang belum selesai; -1 = beres
   const gzRing = (n, of, inner) => '<span class="gz-ring" style="--p:' + (of ? Math.min(100, Math.round(n / of * 100)) : 0) + '">' + inner + '</span>';
@@ -26191,7 +26106,7 @@ window.trDeep = function trDeep(v) {
     window.loadClientBundle(id).then(function () {
       done();
       if (t === 'isi' || t === 'belum') { if (agAdmin[id]) window.agOpen(id); else window.openProfile(id); return; }
-      if (t === 'makan' || t === 'saran' || t === 'tukar' || !rgAdmin[id]) { ui.cpTab = { id: id, name: 'gizi' }; window.openProfile(id); return; }
+      if (t === 'makan' || t === 'saran' || t === 'tukar' || t === 'cek' || !rgAdmin[id]) { ui.cpTab = { id: id, name: 'gizi' }; window.openProfile(id); return; }
       const nt = nut[id];
       if ((t === 'menu' || typeof t === 'number') && nt && nt.target && nt.target.ok) { window.mgOpen(id); if (typeof t === 'number') gzUse(id, t); return; }
       if (typeof t === 'number') window.showToast('Lengkapi target gizi klien ini dulu.');
@@ -26223,7 +26138,7 @@ window.trDeep = function trDeep(v) {
     const al = (p.pantangan || []).filter(x => GZ_AL[x]);
     const flags = sick.map(x => [AG_ICON[x] || 'heart-pulse', F ? agOptName(F, x) : x]).concat(al.map(x => [GZ_AL[x], 'Tanpa ' + (NUT_TAG_LABEL[x] || x).toLowerCase()]));
     return '<section class="card-ink client-hero cp-card gfx-kontur gzk" aria-label="' + h(m.name) + '"><div class="cp-id">' + avatar(m.photo, m.name, 'lg') + '<div class="grow">' + (goal ? '<p class="gz-ic gzk-g">' + icon('target') + h(goal) + '</p>' : '') +
-      (age ? '<p class="gz-ic">' + icon(AG_ICON[p.jk] || 'user') + h(age) + '</p>' : '') + '</div></div>' +
+      (age ? '<p class="gz-ic">' + icon(AG_ICON[p.jk] || 'user') + h(age) + '</p>' : '') + (m.gizi ? '<p class="gz-ic">' + icon('calendar-days') + h(gzPkgLeft(m.gizi)) + '</p>' : '') + '</div></div>' +
       '<div class="gzk-n">' + gzS('scale', i.kg != null ? nutNum(wOut(i.kg), 1) : '–', i.kg != null ? wU() : '', 'Berat') + gzS('gauge', n.bmi ? nutNum(n.bmi.value, 1) : '–', '', 'IMT') + gzS('flame', t.ok ? nutNum(t.kal) : '–', '', 'kkal') + '</div>' +
       (flags.length ? '<div class="gzk-f">' + flags.map(x => '<span class="gz-ic">' + icon(x[0]) + h(x[1]) + '</span>').join('') + '</div>' : '') +
       '<div class="cp-acts">' + act('message-circle', 'Chat', "window.sendToParentWA(this.getAttribute('data-wa'),'')", ' data-wa="' + h(m.phone) + '"') + act('scale', 'Ukur', "window.pgOpenEntry('admin','" + h(id) + "')") + act('presentation', 'Slide', "window.gzSlide('" + h(id) + "')") + '</div></section>';
@@ -26252,7 +26167,7 @@ window.trDeep = function trDeep(v) {
   }
   function gzNutHtml(id, d) {
     const t = d.target || {}, av = d.advice || {}, wk = d.foodLog && d.foodLog.days ? nutWeek(d) : [], logged = wk.filter(x => x.kal), today = wk[wk.length - 1], z = today && today.x ? today.x.totals : { kal: 0, p: 0, k: 0, l: 0 };
-    let a = '<div id="gzk-steps">' + gzStepTiles(id) + '</div><div class="mf-sw" data-id="' + h(id) + '">' + mfSwapsHtml(id, true) + '</div>', b = '';
+    let a = '<div id="gzk-steps">' + gzStepTiles(id) + '</div><div class="mf-sw" data-id="' + h(id) + '">' + mfSwapsHtml(id, true) + '</div>' + ptgWrap(id), b = '';
     if (av.pending) a += '<div class="card cp-card-pad cp-advice">' + nutAdviceRow(Object.assign({ memberId: id }, av.pending), false) + '</div>';
     if (t.ok) a += '<section>' + gzSec('Hari ini') + '<div class="card cp-card-pad cp-nut-today">' + nutRingHtml(z.kal || 0, t.kal) + '<div class="cp-mac">' + nutMacHtml('Protein', z.p || 0, t.protein) + nutMacHtml('Karbo', z.k || 0, t.karbo) + nutMacHtml('Lemak', z.l || 0, t.lemak) + '</div></div></section>';
     else a += '<button type="button" class="gzh-ok gzk-miss" onclick="window.openNutEdit(\'' + h(id) + '\')">' + icon('circle-dashed') + '<span class="grow">' + h((t.missingLabels || []).join(', ') || 'Data gizi') + '</span>' + icon('pencil') + '</button>';
@@ -26596,4 +26511,507 @@ window.trDeep = function trDeep(v) {
   // ── Foto makan: chat WhatsApp dietisien terbuka dengan kalimat siap kirim; fotonya dilampirkan klien, aplikasi tidak menyimpannya ──
   function mfPhotoBtn(n, k) { return n.gizi && n.gizi.phone ? '<button type="button" class="icon-btn" aria-label="Kirim foto ' + h(NUT_MEAL_L[k].toLowerCase()) + ' lewat WhatsApp" onclick="window.mfPhoto(\'' + k + '\')">' + icon('camera') + '</button>' : ''; }
   window.mfPhoto = function (k) { const g = window.myNutrition.gizi; window.sendToParentWA(g.phone, 'Halo Kak ' + g.name.split(' ')[0] + ', ini foto ' + NUT_MEAL_L[k].toLowerCase() + ' saya hari ini.'); };
+  // ── Fase AT gelombang 5 (T-3870…): tujuan harian, cek rutin, jarak ke sasaran (server: PantauGizi.gs) ──────────────────
+  // Klien: kartu tujuan di Hari ini, lembar cek rutin, jawaban dietisien di Makan. Dietisien, pemilik, coach: bagian "Pantau".
+  const PTG_IC = { air: 'glass-water', sayur: 'leafy-green', buah: 'apple', protein: 'drumstick', tidur: 'moon', jalan: 'footprints', catat: 'notebook-pen', manis: 'cup-soda', goreng: 'cookie', sendiri: 'star',
+    lapar: 'utensils', ngemil: 'candy', luar: 'store', sibuk: 'briefcase', bosan: 'frown', masak: 'cooking-pot', biaya: 'wallet', sakit: 'thermometer' };
+  const PTG_LV = ['Jarang', 'Kadang', 'Separuh', 'Sering', 'Selalu'], PTG_WAY = { pas: ['circle-check', 'Sesuai jalur'], pelan: ['turtle', 'Lebih pelan'], sampai: ['trophy', 'Tercapai'] };
+  // Definisi tujuan hanya ada di jawaban panel; portal cukup nama dan satuan untuk angka besarnya.
+  const PTG_U = { air: ['Minum air', 'gelas'], sayur: ['Sayur', 'porsi'], buah: ['Buah', 'porsi'], protein: ['Lauk protein', 'kali'], tidur: ['Tidur', 'jam'], jalan: ['Jalan kaki', 'menit'], catat: ['Catat makan', 'kali'], manis: ['Minuman manis', 'gelas', 1], goreng: ['Gorengan', 'potong', 1] };
+  const ptgDay = s => cpDate(s).replace(/ \d{4}$/, '');
+  const ptgBack = n => { const d = new Date(n[0] + 'T12:00:00'); d.setDate(d.getDate() - n[1]); return ymd(d); };
+  // Isi satu ubin tujuan: ikon, angka besar, nama. Tujuan tulisan sendiri: bintang dan kalimatnya.
+  function ptgFace(g) {
+    const u = PTG_U[g.j];
+    return '<i>' + icon(PTG_IC[g.j] || 'star') + '</i>' + (u ? '<b class="num">' + (u[2] && g.v ? '≤' : '') + rgD(g.v) + '<small>' + u[1] + '</small></b><span>' + u[0] + '</span>' : '<span class="own">' + h(g.teks) + '</span>');
+  }
+  const ptgDots = (g, tik, day) => '<span class="ptg-d" aria-hidden="true">' + [6, 5, 4, 3, 2, 1, 0].map(function (n) { const d = ptgBack([day, n]); return '<u class="' + (d < g.tgl ? 'no' : (tik[d] || {})[g.id] ? 'on' : '') + '"></u>'; }).join('') + '</span>';
+  // Berat dan pinggang: angka sekarang, sasaran, dan garis; tanda kecil = seharusnya sampai mana hari ini.
+  function ptgWay(m) {
+    const one = function (k, ic, n, u) {
+      const x = m[k]; if (!x) return '';
+      const w = PTG_WAY[x.jalur];
+      return '<div class="ptg-w1"><div class="t">' + icon(ic) + '<span>' + n + '</span>' + (w ? '<em class="' + x.jalur + '">' + icon(w[0]) + w[1] + '</em>' : '') + '</div><div class="v"><b class="num">' + rgD(x.kini) + '<small>' + u + '</small></b><span class="num">' + icon('target') + rgD(x.target) + '</span></div>' +
+        '<div class="ptg-l" role="img" aria-label="' + x.pct + ' persen menuju sasaran"><i style="width:' + x.pct + '%"></i>' + (x.jalur !== 'sampai' && x.ideal > 0 && x.ideal < 100 ? '<u style="left:' + x.ideal + '%"></u>' : '') + '</div></div>';
+    };
+    return '<div class="ptg-way">' + one('berat', 'scale', 'Berat', 'kg') + one('pinggang', 'ruler', 'Pinggang', 'cm') + '</div>';
+  }
+
+  // ── Klien ──
+  function ptgGoalsHtml() {
+    const p = window.myPantau; if (!p || !p.tujuan.length) return '';
+    const now = p.tik[p.hari] || {}, n = p.tujuan.filter(g => now[g.id]).length;
+    return '<div class="px-sec"><h3>Tujuan harian</h3><span class="num">' + n + '/' + p.tujuan.length + '</span></div><div class="ptg-g n' + p.tujuan.length + '">' + p.tujuan.map(g => '<button type="button" class="ptg-t" aria-pressed="' + !!now[g.id] + '" aria-label="' + h(g.t) + '" onclick="window.ptgTick(\'' + h(g.id) + '\')">' + ptgFace(g) + ptgDots(g, p.tik, p.hari) + '<em>' + icon('check') + '</em></button>').join('') + '</div>';
+  }
+  function ptgPaint() { const e = $('pub-goals'); if (e) { setHTML(e, ptgGoalsHtml()); paintIcons(); } }
+  function ptgPut(p) { window.myPantau = p; window.patchPortalMore('pantau', p, false, !p); }
+  window.ptgTick = function (gid) {
+    const p = window.myPantau, day = p.hari, set = function (on) { const d = window.myPantau.tik[day] = Object.assign({}, window.myPantau.tik[day]); if (on) d[gid] = true; else delete d[gid]; ptgPut(window.myPantau); ptgPaint(); };
+    const on = !(p.tik[day] || {})[gid];
+    set(on);
+    optimistic({ q: { mode: 'member', fn: 'tickMyNutGoal', args: [gid, day, on] }, label: 'Tujuan harian', ok: false, undo: function () { set(!on); } });
+  };
+  // Di Makan: jarak ke sasaran dan jawaban terakhir.
+  function ptgMineHtml() {
+    const p = window.myPantau; if (!p) return '';
+    const b = p.balas;
+    return (b ? '<div class="mf-said" id="ptg-said"><i>' + icon(b.jawab === 'ok' ? 'check' : 'message-square') + '</i><div class="grow"><span class="li-sub">' + (b.name && b.name !== 'Pemilik' ? h(b.name) + ' · ' : '') + 'Cek ' + h(ptgDay(b.tgl)) + '</span><b>' + (b.pesan ? h(b.pesan) : 'Bagus, lanjutkan') + '</b></div></div>' : '') + (p.maju ? ptgWay(p.maju) : '');
+  }
+
+  // ── Lembar cek rutin: klien mengisi sendiri, atau dietisien mencatat saat panggilan ──
+  let ptf = null, ptgWant = false;
+  const ptfNew = (id, k) => ({ id: id, k: k, d: { berat: '', pinggang: '', patuh: 0, kendala: [], catatan: '' } });
+  window.ptgMineOpen = function () {
+    const p = window.myPantau;
+    if (p === undefined) { ptgWant = true; return; }   // dari notifikasi: tunggu datanya
+    ptgWant = false;
+    if (!p || !p.jatuh) { window.navigate('public-food'); return; }
+    if (!ptf || ptf.id) ptf = ptfNew('', p.kendala);
+    ptfDraw(p.maju); openSheet('sheet-ptf');
+  };
+  window.ptgArrived = function () { ptgPaint(); if (ptgWant) window.ptgMineOpen(); };
+  window.ptgRecord = function (id) { const p = rgAdmin[id].pantau; if (!ptf || ptf.id !== id) ptf = ptfNew(id, p.def.kendala); ptgFrom(id); ptfDraw(p.maju); openSheet('sheet-ptf'); };
+  function ptfDraw(maju) {
+    const d = ptf.d, last = k => maju && maju[k] ? '<span class="l">Terakhir ' + rgD(maju[k].kini) + '</span>' : '';
+    const big = (k, n, u, tip) => '<div class="ptf-b"><label class="ag-big" for="ptf-' + k + '"><span class="k">' + n + '</span><span class="v"><input id="ptf-' + k + '" class="num" type="text" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="–" value="' + h(d[k]) + '" oninput="window.ptfIn(\'' + k + '\',this)"><small>' + u + '</small></span>' + last(k) + '</label>' + (tip ? '<button type="button" class="help-btn" aria-label="Cara mengukur pinggang" onclick="window.ukurOpen(\'pinggang\')">' + icon('circle-help') + '</button>' : '') + '</div>';
+    setHTML('ptf-top', '<div class="ag-topr"><button type="button" class="icon-btn plain" onclick="window.closeModal()" aria-label="Tutup">' + icon('x') + '</button><h2 class="truncate" id="ptf-title">Cek rutin</h2>' + (ptf.id ? '<span class="ag-date truncate">' + h(agMember(ptf.id).name || '') + '</span>' : '') + '</div>');
+    setHTML('ptf-body', '<div class="ag-pg"><div class="ptf-2">' + big('berat', 'Berat', 'kg') + big('pinggang', 'Pinggang', 'cm', true) + '</div>' +
+      '<div><p class="ag-q">Rencana makan diikuti</p><div class="rg-lvt"><span id="ptf-lvt"></span></div><div class="rg-lv" role="group" aria-label="Seberapa sering rencana makan diikuti">' + PTG_LV.map((x, i) => '<button type="button" aria-label="' + x + '" onclick="window.ptfLv(' + (i + 1) + ')"></button>').join('') + '</div></div>' +
+      '<div><p class="ag-q">Yang sulit</p><div class="ag-tiles ptf-k">' + ptf.k.map(x => '<button type="button" data-k="' + x[0] + '" aria-pressed="' + (d.kendala.indexOf(x[0]) !== -1) + '" onclick="window.ptfK(this)">' + icon(PTG_IC[x[0]]) + '<span>' + h(x[1]) + '</span></button>').join('') + '</div></div>' +
+      '<div class="ag-line"><label class="ag-ir' + (d.catatan ? ' on' : '') + '" for="ptf-catatan"><span class="ic">' + icon('pencil') + '</span><span><b>Catatan</b><textarea id="ptf-catatan" rows="1" maxlength="300" placeholder="Boleh kosong" oninput="window.agType(this);window.ptfIn(\'catatan\',this)">' + h(d.catatan) + '</textarea></span></label></div></div>');
+    setHTML('ptf-foot', rgB('btn-primary btn-lg', '', ptf.id ? 'Simpan' : 'Kirim', 'window.ptfSend(this)', 'ptf-ok'));
+    document.querySelectorAll('#ptf-body .ag-big input').forEach(agWidth);
+    ptfLvPaint(); paintIcons();
+  }
+  function ptfLvPaint() { $('ptf-lvt').textContent = PTG_LV[ptf.d.patuh - 1] || 'Pilih'; document.querySelectorAll('#ptf-body .rg-lv button').forEach(function (b, i) { b.classList.toggle('on', i < ptf.d.patuh); b.setAttribute('aria-pressed', String(i + 1 === ptf.d.patuh)); }); }
+  window.ptfIn = function (k, el) { ptf.d[k] = el.value; if (k !== 'catatan') agWidth(el); };
+  window.ptfLv = function (n) { ptf.d.patuh = n; ptfLvPaint(); };
+  window.ptfK = function (b) { const l = ptf.d.kendala, i = l.indexOf(b.dataset.k); if (i === -1) l.push(b.dataset.k); else l.splice(i, 1); b.setAttribute('aria-pressed', String(i === -1)); };
+  window.ptfSend = function (b) {
+    const x = ptf, d = x.d;
+    if (!d.berat.trim() && !d.pinggang.trim()) { window.showToast('Isi berat atau lingkar pinggang.'); return; }
+    if (!d.patuh) { window.showToast('Pilih seberapa sering rencananya diikuti.'); return; }
+    const done = busy(b, x.id ? 'Menyimpan…' : 'Mengirim…'), bad = function (err) { done(); window.showToast(waitErr(err)); };
+    if (x.id) { adminCall('saveNutCheckin', x.id, d).then(function (r) { done(); ptf = null; rgTake(x.id, r); window.showToast('Cek rutin dicatat.'); window.closeModal(); }, bad); return; }
+    memberCall('submitMyNutCheckin', d).then(function (r) {
+      done(); ptf = null; ptgPut(r.pantau); window.closeModal(); window.showToast('Terkirim. Terima kasih.'); window.refreshPortalMore(true);
+    }, bad);
+  };
+
+  // ── Panel: bagian Pantau (tab Gizi dietisien dan halaman Rencana gizi) ──
+  const ptgHead = (t, act) => '<div class="ptg-h"><b class="grow">' + t + '</b>' + (act || '') + '</div>';
+  const ptgAct = (ic, aria, js) => '<button type="button" class="icon-btn plain" aria-label="' + aria + '" onclick="' + js + '">' + icon(ic) + '</button>';
+  function ptgCheck(id, x, prev, can) {   // satu cek: angka besar, perubahan, kepatuhan, kendala, tujuan
+    const wait = x.dari === 'klien' && !x.jawab, a = '\'' + h(id) + '\',\'' + h(x.id) + '\',this', K = rgAdmin[id].pantau.def.kendala;
+    const num = function (k, ic, u) { if (x[k] == null) return ''; const df = prev && prev[k] != null ? Math.round((x[k] - prev[k]) * 10) / 10 : null;
+      return '<div>' + icon(ic) + '<b class="num">' + rgD(x[k]) + '<small>' + u + '</small></b>' + (df ? '<span class="num">' + icon(df < 0 ? 'arrow-down' : 'arrow-up') + rgD(Math.abs(df)) + '</span>' : '') + '</div>'; };
+    return '<div class="ptg-c"><div class="ptg-ch"><span class="grow">' + h(ptgDay(x.tgl)) + '</span>' + (x.jawab === 'ok' && x.dari === 'klien' ? '<span class="gz-ic">' + icon('check') + 'Dijawab</span>' : '') +
+      (wait && can ? '<button type="button" class="icon-btn" aria-label="Tulis jawaban" onclick="window.ptgSay(this)">' + icon('message-square') + '</button><button type="button" class="icon-btn mf-ok" aria-label="Cek ini bagus" onclick="window.ptgReply(' + a + ')">' + icon('check') + '</button>' : '') + '</div>' +
+      '<form class="mf-sf hide" onsubmit="event.preventDefault();window.ptgReply(\'' + h(id) + '\',\'' + h(x.id) + '\',this.lastElementChild,this.firstElementChild.value)"><input class="input" maxlength="240" autocomplete="off" placeholder="Pesan untuk klien" aria-label="Jawaban"><button type="submit" class="btn btn-primary" aria-label="Kirim jawaban">' + icon('send') + '</button></form>' +
+      '<div class="ptg-n">' + num('berat', 'scale', 'kg') + num('pinggang', 'ruler', 'cm') + '</div>' +
+      '<div class="ptg-p"><span>' + icon('utensils') + PTG_LV[x.patuh - 1] + '</span><span class="ag-bar" aria-hidden="true">' + PTG_LV.map((y, i) => '<i' + (i < x.patuh ? ' class="on"' : '') + '></i>').join('') + '</span></div>' +
+      (x.tujuan.length ? '<div class="ptg-k">' + x.tujuan.map(g => '<span aria-label="' + h(g.t + ': ' + g.n + ' dari ' + g.d + ' hari') + '">' + icon(PTG_IC[g.j] || 'star') + '<b class="num">' + g.n + '<small>/' + g.d + '</small></b></span>').join('') + '</div>' : '') +
+      (x.kendala.length ? '<p class="ptg-x">' + x.kendala.map(k => '<span>' + icon(PTG_IC[k]) + h((K.find(y => y[0] === k) || ['', k])[1]) + '</span>').join('') + '</p>' : '') +
+      (x.catatan ? '<p class="ptg-q">' + h(x.catatan) + '</p>' : '') + (x.pesan ? '<p class="gz-ic ptg-a">' + icon('message-square') + h(x.pesan) + '</p>' : '') + '</div>';
+  }
+  function ptgHtml(id) {
+    const d = rgAdmin[id], p = d && d.pantau; if (!p || !p.boleh) return '';
+    const can = agCanWrite(), q = '\'' + h(id) + '\'', w = p.list.filter(x => x.dari === 'klien' && !x.jawab), last = p.list.slice(0, 1), top = w.length ? w : last, old = p.list.filter(x => top.indexOf(x) === -1);
+    const row = x => ptgCheck(id, x, p.list[p.list.indexOf(x) + 1], can);
+    const when = p.cek ? '<b class="num">' + p.cek.tiap + '<small>minggu</small></b><span class="gz-ic">' + icon(p.jatuh ? 'hourglass' : 'calendar') + (p.jatuh ? 'Menunggu klien' : h(ptgDay(p.next))) + '</span>' : '<b>Mati</b>';
+    return '<section class="ag-card open ptg"><div class="mf-ch">' + icon('activity') + '<b class="grow">Pantau</b>' + (w.length ? '<b class="num">' + w.length + '</b>' : '') + '</div><div class="ptg-2' + (top.length ? '' : ' solo') + '"><div>' +
+      (p.maju ? ptgWay(p.maju) : can ? '<button type="button" class="ptg-0" onclick="window.ptgTarget(' + q + ')">' + icon('target') + '<b>Isi sasaran</b>' + icon('plus') + '</button>' : '') +
+      '<div class="ptg-s">' + ptgHead('Tujuan harian', can && p.tujuan.length ? ptgAct('pencil', 'Ubah tujuan harian', 'window.ptgGoals(' + q + ')') : '') +
+      (p.tujuan.length ? '<div class="ptg-g n' + p.tujuan.length + '">' + p.tujuan.map(g => '<div class="ptg-t">' + ptgFace(g) + ptgDots(g, p.tik, p.hari) + '</div>').join('') + '</div>' : can ? '<button type="button" class="ptg-0 in" onclick="window.ptgGoals(' + q + ')">' + icon('list-checks') + '<b>Pilih tujuan</b>' + icon('plus') + '</button>' : '<p class="li-sub">Belum ada</p>') + '</div>' +
+      '<div class="ptg-s">' + ptgHead('Cek rutin', can ? ptgAct('plus', 'Catat cek rutin', 'window.ptgRecord(' + q + ')') : '') + (can ? '<button type="button" class="ptg-e" aria-label="Atur cek rutin" onclick="window.ptgSched(' + q + ')">' : '<div class="ptg-e">') + '<i>' + icon('calendar-sync') + '</i><span class="grow">' + when + '</span>' + (can ? icon('chevron-right') + '</button>' : '</div>') + '</div></div><div>' +
+      top.map(row).join('') + (old.length ? '<details class="mf-old"><summary>' + icon('history') + '<span class="grow">Sebelumnya</span><b class="num">' + old.length + '</b>' + icon('chevron-down') + '</summary>' + old.map(row).join('') + '</details>' : '') + '</div></div></section>';
+  }
+  const ptgWrap = id => '<div class="ptg-w" data-id="' + h(id) + '">' + ptgHtml(String(id)) + '</div>';
+  const ptgRgSet = window.rgSet;
+  window.rgSet = function (id) { ptgRgSet.apply(this, arguments); document.querySelectorAll('.ptg-w').forEach(function (e) { if (e.dataset.id === String(id)) setHTML(e, ptgHtml(String(id))); }); paintIcons(); };
+  window.ptgSay = function (b) { const f = b.closest('.ptg-c').querySelector('form'), off = f.classList.toggle('hide'); if (!off) f.firstElementChild.focus(); };
+  window.ptgReply = function (id, cek, b, pesan) {
+    if (pesan !== undefined && !pesan.trim()) { window.showToast('Tulis jawabannya dulu.'); return; }
+    const done = busy(b, '');
+    adminCall('replyNutCheckin', id, cek, pesan === undefined ? { ok: true } : { pesan: pesan }).then(function (r) { done(); rgTake(id, r); window.showToast('Jawaban terkirim ke klien.'); }, function (err) { done(); window.showToast(waitErr(err)); });
+  };
+  window.ptgTarget = function (id) { rgv.id = String(id); window.rgeOpen('sasaran'); };
+
+  // Lembar kecil ini kembali ke halaman Rencana gizi bila dibuka dari sana.
+  let ptgRet = '';
+  function ptgFrom(id) { ptgRet = ui.sheetOn && !$('sheet-rgv').classList.contains('hide') ? String(id) : ''; }
+  const ptgCloseBase = window.closeModal;
+  window.closeModal = function () {
+    if (ptgRet && ui.sheetOn && (!$('sheet-gzx').classList.contains('hide') || !$('sheet-ptf').classList.contains('hide'))) { const id = ptgRet; ptgRet = ''; window.rgOpen(id); return; }
+    ptgRet = '';
+    ptgCloseBase.apply(this, arguments);
+  };
+  // ── Pilih tujuan: ketuk ikon, atur angka, atau tulis sendiri ──
+  let ptt = null;
+  window.ptgGoals = function (id) { ptgFrom(id); ptt = { id: id, def: rgAdmin[id].pantau.def.tujuan, l: rgAdmin[id].pantau.tujuan.map(g => Object.assign({}, g)) }; pttDraw(); };
+  function pttDraw(keep) {
+    const full = ptt.l.length >= 3, on = k => ptt.l.some(g => g.j === k), y = keep ? $('gzx-body').scrollTop : 0;
+    const rows = ptt.l.map(function (g, i) {
+      const d = ptt.def.find(x => x.k === g.j), b = (ic, s, t) => '<button type="button" class="icon-btn" aria-label="' + t + ' ' + d.n.toLowerCase() + '"' + (g.v + s < d.min || g.v + s > d.max ? ' disabled' : '') + ' onclick="window.pttV(' + i + ',' + s + ')">' + icon(ic) + '</button>';
+      return '<div class="mf-ru"><i>' + icon(PTG_IC[g.j]) + '</i>' + (d ? '<b class="grow">' + d.n + '</b><div class="mg-st">' + b('minus', -d.st, 'Kurangi') + '<span class="num"><b>' + (d.maks && g.v ? '≤' : '') + rgD(g.v) + '</b> ' + d.u + '</span>' + b('plus', d.st, 'Tambah') + '</div>'
+        : '<input class="input grow" maxlength="40" autocomplete="off" placeholder="Tulis tujuan" aria-label="Tujuan sendiri" value="' + h(g.teks) + '" oninput="window.pttT(' + i + ',this.value)"><button type="button" class="icon-btn" aria-label="Hapus tujuan ini" onclick="window.pttX(' + i + ')">' + icon('x') + '</button>') + '</div>';
+    }).join('');
+    gzxOpen('Tujuan harian', '<div class="mf-tl ptt">' + ptt.def.map(d => '<button type="button" aria-pressed="' + on(d.k) + '"' + (full && !on(d.k) ? ' disabled' : '') + ' onclick="window.pttTap(\'' + d.k + '\')">' + icon(PTG_IC[d.k]) + '<span>' + d.n + '</span></button>').join('') +
+      '<button type="button" class="own"' + (full ? ' disabled' : '') + ' onclick="window.pttOwn()">' + icon('pencil') + '<span>Tulis sendiri</span></button></div>' + (rows ? '<div class="mf-rl">' + rows + '</div>' : ''), rgB('btn-primary btn-lg btn-block', '', 'Simpan · ' + ptt.l.length + '/3', 'window.pttSave(this)', 'ptt-ok'));
+    $('gzx-body').scrollTop = y;
+  }
+  window.pttTap = function (k) { const i = ptt.l.findIndex(g => g.j === k); if (i !== -1) ptt.l.splice(i, 1); else { const o = rgAdmin[ptt.id].pantau.tujuan.find(g => g.j === k); ptt.l.push(o ? Object.assign({}, o) : { j: k, v: ptt.def.find(d => d.k === k).v }); } pttDraw(true); };
+  window.pttOwn = function () { ptt.l.push({ j: 'sendiri', teks: '' }); pttDraw(true); const e = $('gzx-body').querySelectorAll('.mf-ru input'); if (e.length) e[e.length - 1].focus(); };
+  window.pttV = function (i, s) { ptt.l[i].v += s; pttDraw(true); };
+  window.pttT = function (i, v) { ptt.l[i].teks = v; };
+  window.pttX = function (i) { ptt.l.splice(i, 1); pttDraw(true); };
+  window.pttSave = function (b) { const id = ptt.id; if (ptt.l.some(g => g.j === 'sendiri' && !g.teks.trim())) { window.showToast('Tulis tujuannya dulu.'); return; } rgSend(b, 'Menyimpan…', id, 'tujuan', ptt.l, function () { window.showToast('Tujuan harian disimpan.'); window.closeModal(); }); };
+  // ── Seberapa sering cek rutin ──
+  let pts = null;
+  window.ptgSched = function (id) { ptgFrom(id); const p = rgAdmin[id].pantau, c = p.cek; pts = { id: id, tiap: c ? c.tiap : 2, on: true, mulai: c ? c.mulai : '', auto: !c, hari: p.hari }; ptsDate(); ptsDraw(); };
+  function ptsDate() { if (pts.auto) pts.mulai = ptgBack([pts.hari, -7 * pts.tiap]); }
+  function ptsDraw() {
+    const t = (n, x) => '<button type="button" aria-pressed="' + (n ? pts.on && pts.tiap === n : !pts.on) + '" onclick="window.ptsTap(' + n + ')">' + x + '</button>';
+    gzxOpen('Cek rutin', '<div class="mf-tl pts" role="group" aria-label="Setiap berapa minggu">' + t(0, icon('bell-off') + '<span>Mati</span>') + [1, 2, 4].map(n => t(n, '<b class="num">' + n + '</b><span>minggu</span>')).join('') + '</div>' +
+      (pts.on ? '<label class="ag-big solo pts-d" for="pts-d"><span class="k">Cek pertama</span><span class="v"><input id="pts-d" type="date" value="' + h(pts.mulai) + '" onchange="window.ptsD(this.value)"></span></label>' : ''), rgB('btn-primary btn-lg btn-block', '', 'Simpan', 'window.ptsSave(this)', 'pts-ok'));
+  }
+  window.ptsTap = function (n) { pts.on = !!n; if (n) { pts.tiap = n; ptsDate(); } ptsDraw(); };
+  window.ptsD = function (v) { pts.mulai = v; pts.auto = false; };
+  window.ptsSave = function (b) { const x = pts; rgSend(b, 'Menyimpan…', x.id, 'cek', x.on ? { tiap: x.tiap, mulai: x.mulai } : null, function () { window.showToast(x.on ? 'Cek rutin menyala.' : 'Cek rutin dimatikan.'); window.closeModal(); }); };
+  // ── Pilih paket (Fase AT gelombang 6, T-3881): satu alur untuk halaman Paket, daftar, dan perpanjang ──────────────
+  // Latihan atau Gizi → kartu paket (tab kategori seperti halaman Paket) → coach / dietisien → ringkasan → WhatsApp.
+  // Gizi hanya muncul bila server mengirim dietisien (window.pubDiet) dan ada paket berjenis gizi; akun lain hanya melihat Latihan.
+  window.pubDiet = window.pubDiet || [];
+  const BP_K = { latihan: { t: 'Latihan', ic: 'dumbbell', who: 'Coach' }, gizi: { t: 'Gizi', ic: 'salad', who: 'Dietisien' } };
+  const bp = { on: '', step: 'paket', kind: 'latihan', pk: {}, who: {}, cat: {}, page: 'latihan' };
+  function bpGiziOnly() { const m = window.publicLoggedMember; return ui.mode === 'public' && !!(m && m.giziOnly); }
+  const bpKindOf = p => p && p.jenis === 'gizi' ? 'gizi' : 'latihan';
+  function bpPkgs(kind) { return (window.priceListData || []).filter(p => p && p.aktif !== false && bpKindOf(p) === kind); }
+  function bpKinds() { return ['latihan', 'gizi'].filter(k => bpPkgs(k).length && (k === 'latihan' || (window.pubDiet || []).length)); }
+  const bpPkg = id => (window.priceListData || []).find(p => String(p.id) === String(id) && p.aktif !== false) || null;
+  const bpMine = p => String(p.id) === String((window.publicLoggedMember || {}).packageId || '-');
+  const bpFull = p => classFull(p) && !(bp.on === 'renew' && bpMine(p));
+  function bpPeople(kind) { return kind === 'gizi' ? window.pubDiet || [] : window.coaches || []; }
+  const bpMany = kind => kind === 'gizi' ? bpPeople(kind).length > 1 : !window.isSoloCoach() && bpPeople(kind).length > 1;
+  const bpWho = kind => bpPeople(kind).find(x => String(x.id) === String(bp.who[kind] || '')) || (bpMany(kind) ? null : bpPeople(kind)[0] || null);
+  const bpWhoName = (kind, w) => kind === 'gizi' ? w.name + (w.title ? ', ' + w.title : '') : window.coachLabel(w.name);
+  const bpCap = s => { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); };
+  function pkgSub(p) {
+    if (bpKindOf(p) === 'gizi') return [p.durasi || '1 Bulan', p.jumlahSesi ? p.jumlahSesi + ' konsultasi' : ''].filter(Boolean).join(' · ');
+    return (p.jumlahSesi ? p.jumlahSesi + ' sesi' : 'Sesi fleksibel') + (p.durasi ? ' · ' + p.durasi : '');
+  }
+
+  // Satu bentuk kartu paket untuk halaman Paket dan lembar pilih. o.pick = di dalam lembar (tombol jadi Pilih / Dipilih).
+  function pkgCardHtml(p, i, n, o) {
+    o = o || {};
+    const on = !!o.on, top = i === 1 && n > 2, ink = o.pick ? on : top, full = o.pick ? bpFull(p) : classFull(p), id = h(String(p.id));
+    const tag = o.pick && o.mine ? 'Paket sekarang' : top ? 'Terpopuler' : '';
+    return '<div class="' + (ink ? 'card-ink' : 'card') + ' pkg-card">' +
+      '<div class="row-between"><span class="avatar ' + (ink ? '' : 'ink') + '" style="border-radius:14px">' + icon(on ? 'check' : BP_K[bpKindOf(p)].ic) + '</span>' + (tag ? '<span class="pkg-flag">' + tag + '</span>' : '') + '</div>' +
+      '<div><h3 class="section-title" style="font-size:var(--fs-xl)">' + h(p.namaPaket) + '</h3><p class="' + (ink ? 'muted' : 'li-sub') + '" style="margin-top:4px">' + h(pkgSub(p)) + '</p></div>' +
+      (p.tipe === 'kelas' ? classBadgeHtml(p) : '') +
+      '<p class="pkg-price num">' + h(formatRp(p.harga)) + '</p>' +
+      (p.deskripsi ? '<p class="' + (ink ? 'muted' : 'li-sub') + '">' + h(p.deskripsi) + '</p>' : '') +
+      (Array.isArray(p.benefit) && p.benefit.length ? '<ul class="benefits"' + (ink ? ' style="color:var(--on-ink)"' : '') + '>' + p.benefit.map(b => '<li>' + icon('check') + '<span' + (ink ? ' style="color:var(--on-ink)"' : '') + '>' + h(b) + '</span></li>').join('') + '</ul>' : '') +
+      (window.lockOmitHtml ? window.lockOmitHtml(p, ink) : '') +
+      '<button type="button" class="btn ' + (ink ? 'btn-on-ink' : 'btn-primary') + ' btn-block" style="margin-top:auto" data-pkg="' + id + '"' + (o.pick ? ' aria-pressed="' + on + '"' : '') + (full ? ' disabled' : '') +
+      ' onclick="window.' + (o.pick ? 'bpPick' : 'pickCatalogPkg') + '(this.getAttribute(\'data-pkg\'))">' + (on ? icon('check') + 'Dipilih' : full ? 'Kelas penuh' : p.tipe === 'kelas' ? 'Ikut kelas' : 'Pilih paket') + '</button></div>';
+  }
+  // Dua lapis pilihan: Latihan | Gizi (bila ada), lalu tab kategori. fn = nama fungsi window untuk ganti jenis / kategori.
+  function bpTabs(kind, cat, fnKind, fnCat, id) {
+    const kinds = bpKinds(), cats = bpCats(kind);
+    return (kinds.length > 1 ? '<div class="bp-kind" role="group" aria-label="Jenis paket">' + kinds.map(k => '<button type="button" data-kind="' + k + '" aria-pressed="' + (k === kind) + '" onclick="window.' + fnKind + '(\'' + k + '\')">' +
+      icon(BP_K[k].ic) + '<b>' + BP_K[k].t + '</b>' + (bp.on && bp.pk[k] ? icon('check', 'class="ok"') : '') + '</button>').join('') + '</div>' : '') +
+      (cats.length > 1 ? '<div class="seg ink seg-scroll" id="' + id + '"><span class="seg-thumb"></span>' + cats.map(c => '<button type="button" class="cat-btn' + (c === cat ? ' active' : '') + '" data-category="' + h(c) + '" onclick="window.' + fnCat + '(this.getAttribute(\'data-category\'))">' + h(bpCap(c)) + '</button>').join('') + '</div>' : '');
+  }
+  function bpCats(kind) { return [...new Set(bpPkgs(kind).map(p => p.kategori).filter(Boolean))]; }
+  function bpCat(kind) { const c = bpCats(kind); return c.indexOf(bp.cat[kind]) !== -1 ? bp.cat[kind] : c[0] || ''; }
+
+  // ── Halaman Paket ──
+  function renderCatalog() {
+    const el = $('view-public-catalog'), kinds = bpKinds(), me = window.publicLoggedMember;
+    if (!kinds.length) { setHTML(el, '<div class="page-head"><div><h2 class="page-title">Paket</h2></div></div>' + emptyState('package', 'Belum ada paket', 'Paket akan tampil di sini.')); return; }
+    if (kinds.indexOf(bp.page) === -1) bp.page = kinds[0];
+    const hero = catalogHeroHtml();
+    setHTML(el, (hero ? '<div style="margin-bottom:var(--gap)">' + hero + '</div>' : '') + '<div class="page-head"><div><h2 class="page-title">' + (kinds.length > 1 ? 'Paket' : 'Paket latihan') + '</h2>' +
+      (me && hero ? '' : me ? '<button type="button" class="btn btn-primary" id="catalog-renew-btn" style="margin-top:12px" onclick="window.openRenewSheet(\'\',window.bpPageKind())">' + icon('repeat') + 'Perpanjang paketku</button>'
+        : '<button type="button" class="btn btn-outline btn-sm" style="margin-top:12px" onclick="window.navigate(\'public-login\')">' + icon('arrow-left') + 'Sudah member? Masuk</button>') + '</div>' +
+      '<div class="bp-tabs" id="catalog-tabs"></div></div><div class="cards-grid three stagger" id="pricelist-container"></div>');
+    bpPageDraw();
+  }
+  window.bpPageKind = () => bp.page;
+  function bpPageDraw() {
+    const k = bp.page, cat = bpCat(k), on = bp.on; bp.on = '';
+    setHTML('catalog-tabs', bpTabs(k, cat, 'bpPageTab', 'setPriceCategory', 'category-button-container')); bp.on = on;
+    moveSegThumb($('category-button-container')); segCenter($('category-button-container'));
+    window.renderPriceList(); paintIcons();
+  }
+  window.renderPriceCategories = function () { if (window.currentView === 'public-catalog') renderCatalog(); };
+  window.bpPageTab = function (k) { bp.page = k; bpPageDraw(); };
+  window.setPriceCategory = function (cat) { bp.cat[bp.page] = cat; bpPageDraw(); };
+  window.renderPriceList = function () {
+    const el = $('pricelist-container');
+    if (!el) return;
+    const cat = bpCat(bp.page), list = bpPkgs(bp.page).filter(p => p.kategori === cat || !cat);
+    setHTML(el, list.length ? list.map((p, i) => pkgCardHtml(p, i, list.length)).join('') : emptyState('package', 'Belum ada paket', 'Belum ada paket di kategori ini.'));
+    staggerIndex(el);
+  };
+  window.pickCatalogPkg = function (id) { if (window.publicLoggedMember) window.openRenewSheet(id); else window.openRegistrationModal(id); };
+  window.openRegistrationModal = function (id) { if (bpPkg(id)) window.regOpen('', id); };
+
+  // ── Lembar pilih: dipakai langkah 2 pendaftaran (#sheet-reg) dan perpanjang / beli (#sheet-renew) ──
+  const bpHost = () => bp.on === 'reg' ? 'reg-x' : 'renew';
+  function bpStart(on, preId) {
+    const p = preId ? bpPkg(preId) : null;
+    Object.assign(bp, { on: on, step: 'paket', kind: p ? bpKindOf(p) : bpKinds()[0] || 'latihan', pk: {}, who: {}, cat: {} });
+    if (p && !bpFull(p)) { bp.pk[bp.kind] = String(p.id); bp.cat[bp.kind] = p.kategori; }
+  }
+  const bpPicked = () => ['latihan', 'gizi'].filter(k => bp.pk[k] && bpPkg(bp.pk[k]));
+  function bpOrder() {
+    const ks = bpPicked(), row = k => bpPkg(bp.pk[k]), g = ks.indexOf('gizi') !== -1, l = ks.indexOf('latihan') !== -1;
+    const cw = l && bpMany('latihan') ? bpWho('latihan') : null, gw = g ? bpWho('gizi') : null;
+    return {
+      packageId: l ? row('latihan').id : '', coachId: cw ? String(cw.id) : '', gizi: g ? { packageId: row('gizi').id, dietitianId: gw ? gw.id : '' } : null,
+      dietitianName: gw ? gw.name : '', name: ks.map(k => row(k).namaPaket).join(' + '), total: ks.reduce((a, k) => a + (Number(row(k).harga) || 0), 0),
+      lines: ks.map(function (k) { const w = k === 'gizi' ? gw : cw; return BP_K[k].t + ': ' + row(k).namaPaket + ' (' + pkgSub(row(k)) + ')' + (w ? '\n' + BP_K[k].who + ': ' + w.name : ''); })
+    };
+  }
+  function bpPersonHtml(kind, w) {
+    const on = String(w.id) === String((bpWho(kind) || {}).id || ''), sub = kind === 'gizi' ? w.title : w.headline || w.specialty || w.experience, rt = w.rating;
+    return '<button type="button" class="bp-who" aria-pressed="' + on + '" data-id="' + h(String(w.id)) + '" onclick="window.bpWhoPick(\'' + kind + '\',this.dataset.id)">' + avatar(w.photo, w.name, 'lg') +
+      '<span class="grow"><b>' + h(w.name) + '</b>' + (sub ? '<span class="li-sub">' + h(sub) + '</span>' : '') + (kind === 'gizi' && w.bio ? '<span class="bp-bio">' + h(w.bio) + '</span>' : '') +
+      (rt && rt.avg ? '<span class="bp-star">' + icon('star') + h(String(Math.round(rt.avg * 10) / 10).replace('.', ',')) + '</span>' : '') + '</span><i class="bp-dot">' + (on ? icon('check') : '') + '</i></button>';
+  }
+  function bpSumHtml() {
+    const ks = bpPicked(), o = bpOrder(), more = bpKinds().find(k => ks.indexOf(k) === -1), g = (window.publicLoggedMember || {}).gizi;
+    const cur = more === 'gizi' ? g && g.status === 'aktif' && g.sisa > 7 : bp.on === 'renew' && !bpGiziOnly();   // yang masih berjalan tidak ditawarkan lagi
+    return ks.map(function (k) {
+      const p = bpPkg(bp.pk[k]), w = bpWho(k);
+      return '<section class="card bp-sum" data-kind="' + k + '"><div class="bp-sum-h"><span class="avatar ink" style="border-radius:14px">' + icon(BP_K[k].ic) + '</span><div class="grow"><b>' + h(p.namaPaket) + '</b><span class="li-sub">' + h(pkgSub(p)) + '</span></div>' +
+        (ks.length > 1 ? '<button type="button" class="icon-btn plain" aria-label="Hapus ' + h(p.namaPaket) + '" onclick="window.bpDrop(\'' + k + '\')">' + icon('x') + '</button>' : '') + '</div>' +
+        '<div class="bp-sum-r"><b class="num bp-price">' + h(formatRp(p.harga)) + '</b><button type="button" class="link-btn" onclick="window.bpGo(\'paket\',\'' + k + '\')">Ganti paket</button></div>' +
+        (w ? '<div class="bp-sum-r">' + avatar(w.photo, w.name, 'sm') + '<span class="grow">' + h(bpWhoName(k, w)) + '</span>' + (bpMany(k) ? '<button type="button" class="link-btn" onclick="window.bpGo(\'orang\',\'' + k + '\')">Ganti</button>' : '') + '</div>' : '') + '</section>';
+    }).join('') + (more && !cur ? '<button type="button" class="bp-add" onclick="window.bpGo(\'paket\',\'' + more + '\')">' + icon('plus') + 'Tambah paket ' + BP_K[more].t + '</button>' : '') +
+      '<div class="bp-total"><span>Total</span><b class="num">' + h(formatRp(o.total)) + '</b></div>';
+  }
+  function bpDraw(keep) {
+    const at = bpHost(), body = $(at + '-body'), foot = $(at + '-foot'), y = keep ? body.scrollTop : 0, ks = bpPicked(), o = bpOrder(), reg = bp.on === 'reg';
+    const many = ks.filter(bpMany), head = { paket: 'Pilih paket', orang: many.length === 2 ? 'Pilih coach & dietisien' : many[0] === 'gizi' ? 'Pilih dietisien' : 'Pilih coach', ringkas: 'Ringkasan' }[bp.step];
+    if (reg) $('reg-x-title').textContent = 'Langkah 2 dari 5 · ' + head;
+    else $('renew-title').textContent = bp.step === 'ringkas' && ks.length === 1 && bpRenewing(ks[0]) ? 'Perpanjang paket' : head;
+    const sh = $(reg ? 'sheet-reg' : 'sheet-renew');
+    sh.classList.toggle('bp-wide', bp.step === 'paket');
+    if (!reg) sh.classList.toggle('tall', bp.step === 'paket');
+    let html = '';
+    if (bp.step === 'paket') {
+      const cat = bpCat(bp.kind), list = bpPkgs(bp.kind).filter(p => p.kategori === cat || !cat);
+      html = '<div class="bp-tabs">' + bpTabs(bp.kind, cat, 'bpTab', 'bpCatPick', 'bp-cats') + '</div><div class="bp-cards" id="bp-list">' +
+        (list.length ? list.map((p, i) => pkgCardHtml(p, i, list.length, { pick: true, on: String(p.id) === bp.pk[bp.kind], mine: bp.on === 'renew' && (bpMine(p) || bpRenewing('gizi', p.id)) })).join('') : emptyState('package', 'Belum ada paket', '')) + '</div>';
+    } else if (bp.step === 'orang') {
+      html = many.map(k => '<div class="bp-grp" data-kind="' + k + '">' + (many.length > 1 ? '<p class="px-eyebrow">' + icon(BP_K[k].ic) + BP_K[k].who + '</p>' : '') + '<div class="bp-people">' + bpPeople(k).map(w => bpPersonHtml(k, w)).join('') + '</div></div>').join('');
+    } else html = bpSumHtml();
+    setHTML(body, html);
+    const back = bp.step === 'paket' ? (reg ? 'window.regGo(1)' : '') : "window.bpGo('" + (bp.step === 'ringkas' && ks.some(bpMany) ? 'orang' : 'paket') + "')";
+    const go = bp.step !== 'ringkas' ? '<button type="button" class="btn btn-primary btn-lg" id="bp-next" onclick="window.bpNext()">Lanjut</button>'
+      : reg ? '<button type="button" class="btn btn-primary btn-lg" id="reg-x-next" onclick="window.regNext()">Daftar</button>'
+      : '<button type="button" class="btn btn-primary btn-lg" id="renew-go" onclick="window.renewGo()">' + icon('message-circle') + (ks.length === 1 && bpRenewing(ks[0]) ? 'Perpanjang' : 'Beli') + '</button>';
+    foot.classList.remove('hide');
+    setHTML(foot, (bp.step === 'paket' && ks.length ? '<div class="bp-pick"><span class="truncate">' + h(o.name) + '</span><b class="num">' + h(formatRp(o.total)) + '</b></div>' : '') +
+      '<p class="err" id="' + (reg ? 'reg-x-err' : 'renew-err') + '" role="alert"></p>' + (back ? '<button type="button" class="btn btn-outline btn-lg bp-back" aria-label="Kembali" onclick="' + back + '">' + icon('arrow-left') + '</button>' : '') + go);
+    moveSegThumb($('bp-cats')); segCenter($('bp-cats')); paintIcons();
+    body.scrollTop = y;
+  }
+  const bpRenewing = (k, id) => { const m = window.publicLoggedMember || {}, v = String(id == null ? bp.pk[k] || '' : id); return !!v && (k === 'gizi' ? !!m.gizi && String(m.gizi.packageId) === v : String(m.packageId || '') === v); };
+  const bpErr = t => { const e = $(bp.on === 'reg' ? 'reg-x-err' : 'renew-err'); if (e) e.textContent = t; };
+  window.bpTab = function (k) { bp.kind = k; bpDraw(); };
+  window.bpCatPick = function (c) { bp.cat[bp.kind] = c; bpDraw(); };
+  window.bpPick = function (id) { const k = bp.kind; bp.pk[k] = bp.pk[k] === String(id) ? '' : String(id); bpDraw(true); };
+  window.bpWhoPick = function (k, id) { bp.who[k] = String(id); bpDraw(true); };
+  window.bpDrop = function (k) { bp.pk[k] = ''; bpDraw(); };
+  window.bpGo = function (step, kind) { bp.step = step; if (kind) bp.kind = kind; bpDraw(); };
+  window.bpNext = function () {
+    const ks = bpPicked(), miss = ks.find(k => bpMany(k) && !bpWho(k));
+    if (!ks.length) { bpErr('Pilih paket dulu.'); return; }
+    if (bp.step === 'orang' && miss) { bpErr(miss === 'gizi' ? 'Pilih dietisien dulu.' : 'Pilih coach dulu.'); return; }
+    bp.step = miss ? 'orang' : 'ringkas'; bpDraw();
+  };
+
+  // ── Perpanjang / beli dari portal ──
+  // Tanpa pilihan: langsung ringkasan paket sekarang (satu ketukan). preId = paket dari halaman Paket. kind 'gizi' = perpanjang paket gizi.
+  window.openRenewSheet = function (preId, kind) {
+    const me = window.publicLoggedMember || {}, r = window.myRenewal && window.myRenewal.status === 'menunggu' ? window.myRenewal : null, g = me.gizi;
+    bpStart('renew', typeof preId === 'object' ? '' : preId);
+    if (me.preferredCoachId) bp.who.latihan = String(me.preferredCoachId);
+    if (g || me.dietitianId) bp.who.gizi = String((g && g.dietitianId) || me.dietitianId);
+    const put = (k, id) => { const p = id && bpPkg(id); if (p && bpKindOf(p) === k && !bpFull(p) && !bp.pk[k]) { bp.pk[k] = String(p.id); bp.cat[k] = p.kategori; } };
+    if (r) { put('latihan', r.packageId); put('gizi', r.giziId); if (r.dietitianId) bp.who.gizi = String(r.dietitianId); }   // permintaan yang menunggu diganti, jadi isinya ikut
+    if (!preId) {
+      const k = kind || (bpGiziOnly() ? 'gizi' : 'latihan');
+      if (bpKinds().indexOf(k) !== -1) { bp.kind = k; put(k, k === 'gizi' ? g && g.packageId : me.packageId); }
+    }
+    const ks = bpPicked();
+    bp.step = !bp.pk[bp.kind] ? 'paket' : ks.some(k => bpMany(k) && !bpWho(k)) ? 'orang' : 'ringkas';
+    bpDraw();
+    openSheet('sheet-renew');
+  };
+  window.renewGo = function () {
+    const o = bpOrder(), lp = o.packageId ? bpPkg(o.packageId) : null, gp = o.gizi ? bpPkg(o.gizi.packageId) : null;
+    if (!lp && !gp) return;
+    // Optimis: langsung "Menunggu konfirmasi" dan tombol WhatsApp muncul; server menyusul.
+    const prev = window.myRenewal, draw = function () { renderRenewSlot(); if (window.currentView === 'public-pack') window.renderPublicPack(); };
+    const req = { id: '', status: 'menunggu', packageId: lp ? lp.id : '', packageName: lp ? lp.namaPaket : '', harga: lp ? lp.harga : 0, coachId: o.coachId };
+    if (gp) Object.assign(req, { giziId: gp.id, giziName: gp.namaPaket, hargaGizi: gp.harga, dietitianId: o.gizi.dietitianId, dietitianName: o.dietitianName });
+    window.myRenewal = req;
+    window.closeModal(); draw();
+    const coach = (window.coaches || []).find(c => String(c.id) === o.coachId);
+    window.showWaPrompt(window.waUrl(gp ? window.coachWa('') : coach && coach.phone ? window.coachWa(coach.phone) : renewCoachPhone(), renewText(req)), 'Permintaan terkirim. Kirim pesan ke coach lewat WhatsApp.');
+    // Antrean simpan (nomor pesanan + catatan Idem: kiriman ulang tidak membuat permintaan kedua). Salinan di perangkat langsung ikut.
+    if (window.patchPortalMore) window.patchPortalMore('renewal', req);
+    optimistic({ q: { mode: 'member', fn: 'requestRenewal', args: [req.packageId, o.coachId].concat(o.gizi ? [o.gizi] : []) }, ok: false, label: 'Perpanjang paket',
+      then: function (res) { if (res && res.request) { window.myRenewal = Object.assign({ coachId: o.coachId }, res.request); draw(); if (window.patchPortalMore) window.patchPortalMore('renewal', window.myRenewal); } },
+      undo: function () {
+        window.myRenewal = prev; draw();
+        if (window.patchPortalMore) window.patchPortalMore('renewal', prev || null, false, true);
+        const w = document.getElementById('wa-prompt'); if (w) w.remove();
+      } });
+  };
+
+  // ── Paket saya: paket latihan dan paket gizi, masing-masing dengan tombolnya sendiri ──
+  const bpWaiting = () => { const r = window.myRenewal; return r && r.status === 'menunggu' ? r : null; };
+  function bpGiziCard(me, hang) {
+    const g = me.gizi, r = bpWaiting(), wait = r && r.giziId, day = d => fmtShort(new Date(d + 'T00:00:00'));
+    let html = '<section class="card-ink gfx-kontur bp-gz' + (hang && bpGiziOnly() ? ' px-hang' : '') + '" id="pack-gizi"><span class="ih-eyebrow">Paket gizi</span><p class="bp-gz-n">' + h(g ? g.packageName : wait ? r.giziName : 'Belum ada paket') + '</p>';
+    if (g && g.status !== 'habis') {
+      const over = g.status === 'tenggang', span = Math.max(1, Math.round((new Date(g.sampai) - new Date(g.mulai)) / 864e5) + 1);
+      html += '<div class="bp-gz-s"><div><b class="num">' + (over ? 0 : g.sisa) + '</b><span>hari lagi</span></div>' + (g.konsultasi ? '<div><b class="num">' + Math.max(0, g.konsultasi - g.terpakai) + '</b><span>dari ' + g.konsultasi + ' konsultasi</span></div>' : '') + '</div>' +
+        '<div class="px-bar"><i style="display:block;height:100%;width:' + Math.max(0, Math.min(100, Math.round((1 - g.sisa / span) * 100))) + '%"></i></div><p class="li-sub" style="margin-top:8px">' + (over ? 'Berakhir ' : 'Sampai ') + h(day(g.sampai)) + '</p>';
+    } else if (g) html += '<p class="li-sub" style="margin-top:8px">Berakhir ' + h(day(g.sampai)) + '</p>';
+    const dn = g ? g.dietitianName : wait ? r.dietitianName : '', dw = (window.pubDiet || []).find(x => x.id === (g ? g.dietitianId : wait ? r.dietitianId : ''));
+    if (dn) html += '<div class="bp-gz-w">' + avatar(dw && dw.photo, dn, 'sm') + '<span>' + h(dn) + '</span></div>';
+    return html + '<div class="nx-actions">' + (wait ? '<button type="button" class="btn btn-on-ink" onclick="window.renewResend()">' + icon('message-circle') + 'Kirim ulang WA</button>'
+      : '<button type="button" class="btn btn-on-ink" id="pack-gizi-renew" onclick="window.openRenewSheet(\'\',\'gizi\')">' + icon('repeat') + (g ? 'Perpanjang' : 'Pilih paket') + '</button>') + '</div></section>';
+  }
+  // 7 hari sesudah paket gizi berakhir: rencana makan dari dietisien masih tampil, dengan tombol perpanjang.
+  function bpGraceHtml() {
+    const g = (window.publicLoggedMember || {}).gizi;
+    if (!g || g.status !== 'tenggang' || bpWaiting()) return '';
+    const d = new Date(g.sampai + 'T00:00:00'); d.setDate(d.getDate() + 7);
+    return '<div class="notice" id="bp-grace">' + icon('clock') + '<div class="grow"><p class="li-title">Paket gizi sudah berakhir</p><p class="li-sub">Rencana makan tampil sampai ' + h(fmtShort(d)) + '</p></div>' +
+      '<button type="button" class="btn btn-primary btn-sm" onclick="window.openRenewSheet(\'\',\'gizi\')">Perpanjang</button></div>';
+  }
+  window.renderPublicPack = function () {
+    const el = $('view-public-pack'), me = window.publicLoggedMember;
+    if (!el || !me) return;
+    const total = Number(me.totalSessions) || 0, used = Number(me.usedSessions) || 0, rem = Math.max(0, total - used), only = bpGiziOnly(), sell = bpKinds();
+    const r = window.myRenewal, w = bpWaiting(), wait = w && (w.packageId || !w.giziId);
+    let html = pxHead('Paket saya', '') + '<div class="px-band gfx-kontur"></div><div class="px-col">';
+    if (!only) {
+      html += '<section class="card-ink gfx-geo px-hang" id="pack-hero"><span class="ih-eyebrow">' + (me.gizi ? 'Paket latihan' : 'Paket aktif') + '</span><p class="bp-gz-n">' + h(me.packageName || 'Belum ada paket') + '</p>';
+      if (total) html += '<p style="margin-top:14px;font-weight:700"><span class="num" style="font-size:var(--fs-3xl);font-weight:800">' + rem + '</span> dari ' + total + ' sesi tersisa</p>' +
+        '<div class="px-bar" style="margin-top:10px"><i style="display:block;height:100%;width:' + Math.round(used / total * 100) + '%"></i></div>' +
+        '<p class="li-sub" style="margin-top:8px">' + used + ' sesi sudah dijalani' + (rem <= 2 ? (rem ? ' · sisa sedikit' : ' · kuota habis') : '') + '</p>';
+      else if (me.packageName) html += '<p class="li-sub" style="margin-top:10px">Paket tanpa batas jumlah sesi.</p>';
+      html += '<div class="nx-actions">' + (wait ? '<button type="button" class="btn btn-on-ink" onclick="window.renewResend()">' + icon('message-circle') + 'Kirim ulang WA</button>'
+        : '<button type="button" class="btn btn-on-ink" id="pack-renew" onclick="window.openRenewSheet()">' + icon('repeat') + 'Perpanjang</button>') +
+        '<button type="button" class="btn btn-on-ink-ghost" onclick="window.navigate(\'public-catalog\')">' + icon('package') + 'Paket lain</button></div></section>';
+    }
+    if (only || me.gizi || (w && w.giziId)) html += bpGiziCard(me, true);
+    if (w) html += '<div class="notice" id="pack-pending">' + icon('clock') + '<div class="grow"><p class="li-title">Menunggu konfirmasi</p><p class="li-sub">' + h(renewName(w)) + ' sudah diminta. Aktif setelah pembayaran diterima.</p></div></div>';
+    else if (r && r.status === 'disetujui' && r.decidedAt && Date.now() - new Date(r.decidedAt).getTime() < 3 * 86400000)
+      html += '<div class="notice" id="pack-done">' + icon('check-circle-2') + '<div class="grow"><p class="li-title">Paket sudah aktif</p><p class="li-sub">' + h(renewName(r)) + '</p></div></div>';
+    const add = only ? 'latihan' : !me.gizi && !(w && w.giziId) ? 'gizi' : '';
+    if (add && sell.indexOf(add) !== -1 && !(add === 'latihan' && w && w.packageId)) html += '<button type="button" class="bp-add" id="pack-add" onclick="window.openRenewSheet(\'\',\'' + add + '\')">' + icon(BP_K[add].ic) + 'Tambah paket ' + BP_K[add].t + '</button>';
+    html += '</div><div class="px-col">';
+    const bills = Array.isArray(window.myBills) ? window.myBills : [];
+    if (bills.length) html += '<div class="px-sec"><p class="px-eyebrow">Tagihan</p></div>' + window.kpPackHtml(bills);
+    if (!only) html += '<div class="px-tiles"><button type="button" class="px-tile" onclick="window.navigate(\'calendar\')">' + icon('calendar-days') + '<b>Jadwal</b><span>Sesi mendatang dan selesai</span></button>' +
+      '<button type="button" class="px-tile" onclick="window.navigate(\'public-coaches\')">' + icon('dumbbell') + '<b>Coach</b><span>Profil, jam, chat</span></button></div>';
+    html += '</div>' + packDeskHtml(me);
+    setHTML(el, '<div class="px-wrap px-stack px-2col">' + html + '</div>');
+    paintIcons();
+  };
+  // ── Panel: permintaan beli dan paket gizi klien ──
+  function renewSum(r) { return (Number(r.harga) || 0) + (Number(r.hargaGizi) || 0); }
+  function renewWho(r) { return r.giziId && r.dietitianName ? '<p class="li-sub bp-rw">' + icon('salad') + h(r.dietitianName) + '</p>' : ''; }
+  function renewDoes(r) { return (r.packageName ? 'Sesi latihan direset ke paket baru.' : '') + (r.giziId ? (r.packageName ? ' ' : '') + 'Paket gizi mulai hari ini, atau sesudah yang berjalan.' : ''); }
+  /** "Sisa 12 hari" / "Habis 2 hari lalu". */
+  function gzPkgLeft(g) { return g.sisa > 0 ? 'Sisa ' + g.sisa + ' hari' : g.sisa === 0 ? 'Hari terakhir' : 'Habis ' + (-g.sisa) + ' hari lalu'; }
+  /** Baris paket gizi di kartu hitam klien (pemilik dan coach; hanya pemilik yang mengubah). */
+  function gzPkgHtml(m) {
+    if (!Array.isArray(window.dietitians) || (window.isCoachRole() && !m.gizi)) return '';
+    const g = m.gizi, own = !window.isCoachRole(), id = h(m.id), can = window.dietitians.length && (window.priceListData || []).some(p => p.jenis === 'gizi');
+    if (!g) return own && can ? '<button type="button" class="btn btn-sm btn-ghost-ink bp-gadd" id="gzpk-add" onclick="window.gzPkgOpen(\'' + id + '\')">' + icon('salad') + 'Tambah paket gizi</button>' : '';
+    const tot = Math.max(1, Math.round((Date.parse(g.sampai) - Date.parse(g.mulai)) / 864e5) + 1), pct = Math.max(0, Math.min(100, Math.round((g.sisa + 1) / tot * 100)));
+    return '<div class="bp-gpk" id="gzpk"><div class="cp-pkg-row"><p class="cp-pkg-name truncate grow">' + icon('salad') + '<span>' + h(g.packageName) + '</span></p>' +
+      (own ? '<button type="button" class="icon-btn plain bp-gedit" aria-label="Ubah paket gizi" onclick="window.gzPkgEdit(\'' + id + '\')">' + icon('pencil') + '</button>' : '') + '</div>' +
+      '<div class="cp-pkg-row"><p class="cp-left-t grow"><b class="num">' + Math.max(0, g.sisa) + '</b><span> hari lagi</span>' + (g.konsultasi ? '<span class="cp-left-n bp-gk" role="img" aria-label="' + g.terpakai + ' dari ' + g.konsultasi + ' konsultasi terpakai">' + icon('video') + g.terpakai + '/' + g.konsultasi + '</span>' : '') + '</p>' +
+      (own ? '<button type="button" class="btn btn-sm ' + (g.status === 'aktif' ? 'btn-ghost-ink' : 'btn-inverse') + '" onclick="window.gzPkgOpen(\'' + id + '\')">' + icon('repeat') + 'Perpanjang</button>' : '') + '</div>' +
+      '<div class="meter cp-meter' + (g.sisa < 0 ? ' m-empty' : '') + '" aria-hidden="true"><i style="width:' + (g.sisa < 0 ? 0 : pct) + '%"></i></div></div>';
+  }
+  const gpk = { id: '', busy: false };
+  const gpkMember = id => (window.members || []).find(x => String(x.id) === String(id)) || {};
+  const gpkField = (id, label, inner) => '<div class="field"><label class="label" for="' + id + '">' + label + '</label>' + inner + '</div>';
+  window.gzPkgOpen = function (id) {
+    const m = gpkMember(id), g = m.gizi, list = (window.priceListData || []).filter(p => p.jenis === 'gizi'), who = window.dietitians.filter(d => d.aktif !== false);
+    if (window.pkHeldStop && window.pkHeldStop(m.id)) return;
+    gpk.id = String(id);
+    const pk = g ? g.packageId : '', wh = (g && g.dietitianId) || m.dietitianId || (who.length === 1 ? who[0].id : '');
+    const opt = (v, t, on) => '<option value="' + h(v) + '"' + (String(v) === String(on) ? ' selected' : '') + '>' + h(t) + '</option>';
+    $('cpm-title').textContent = g ? 'Perpanjang paket gizi' : 'Paket gizi';
+    setHTML('cpm-body', '<div class="stack" style="gap:14px">' +
+      gpkField('gpk-p', 'Paket', '<select class="select" id="gpk-p">' + list.map(p => opt(p.id, p.namaPaket + ' · ' + formatRp(p.harga), pk)).join('') + '</select>') +
+      gpkField('gpk-w', 'Dietisien', '<select class="select" id="gpk-w">' + opt('', 'Pilih dietisien', wh) + who.map(d => opt(d.id, d.name + (d.title ? ', ' + d.title : ''), wh)).join('') + '</select>') +
+      '<p class="hint">' + (g && g.sisa >= 0 ? 'Mulai sesudah ' + h(cpDate(g.sampai)) + '.' : 'Mulai hari ini.') + '</p><p class="err-msg bp-err" id="gpk-err" role="alert"></p>' +
+      '<button type="button" class="btn btn-primary btn-lg btn-block" id="gpk-go" onclick="window.gzPkgSave()">Simpan</button></div>');
+    openSheet('sheet-cp-more');
+  };
+  window.gzPkgSave = function () {
+    const p = $('gpk-p').value, w = $('gpk-w').value;
+    if (!w) { $('gpk-err').textContent = 'Pilih dietisien dulu.'; return; }
+    gpkSend('addGiziPackage', [gpk.id, { packageId: p, dietitianId: w }], 'gpk-go', 'Paket gizi tersimpan.');
+  };
+  window.gzPkgEdit = function (id) {
+    const g = gpkMember(id).gizi;
+    if (!g) return;
+    gpk.id = String(id); gpk.old = g;
+    const num = (i, v) => '<input class="input num" type="number" inputmode="numeric" min="0" max="200" id="' + i + '" value="' + v + '">';
+    $('cpm-title').textContent = 'Ubah paket gizi';
+    setHTML('cpm-body', '<div class="stack" style="gap:14px">' + gpkField('gpk-d', 'Berakhir', '<input class="input" type="date" id="gpk-d" value="' + h(g.sampai) + '" min="' + h(g.mulai) + '">') +
+      '<div class="bp-2">' + gpkField('gpk-u', 'Konsultasi terpakai', num('gpk-u', g.terpakai)) + gpkField('gpk-n', 'Jumlah konsultasi', num('gpk-n', g.konsultasi)) + '</div>' +
+      '<p class="err-msg bp-err" id="gpk-err" role="alert"></p><div class="btn-row"><button type="button" class="btn btn-outline" onclick="window.gzPkgDel()">' + icon('trash-2') + 'Hapus</button><button type="button" class="btn btn-primary" id="gpk-go" onclick="window.gzPkgPut()">Simpan</button></div></div>');
+    openSheet('sheet-cp-more');
+  };
+  window.gzPkgPut = function () {
+    const g = gpk.old, d = $('gpk-d').value, u = Number($('gpk-u').value) || 0, n = Number($('gpk-n').value) || 0, p = {};
+    if (!d) { $('gpk-err').textContent = 'Isi tanggal berakhir.'; return; }
+    if (u > n) { $('gpk-err').textContent = 'Terpakai tidak boleh lebih dari jumlahnya.'; return; }
+    if (d !== g.sampai) p.sampai = d;
+    if (u !== g.terpakai) p.terpakai = u;
+    if (n !== g.konsultasi) p.konsultasi = n;
+    if (!Object.keys(p).length) { window.closeModal(); return; }
+    gpkSend('updateGiziPackage', [gpk.id, g.id, p], 'gpk-go', 'Paket gizi diperbarui.');
+  };
+  window.gzPkgDel = function () {
+    const id = gpk.id, g = gpk.old;
+    window.closeModal();
+    setTimeout(function () {
+      window.showConfirmModal('Hapus <b>' + h(g.packageName) + '</b> yang berakhir ' + h(cpDate(g.sampai)) + '? Transaksi dan tagihannya tetap tercatat.', function () {
+        adminCall('updateGiziPackage', id, g.id, { hapus: true }).then(function (r) { gpkTake(id, r); window.showToast('Paket gizi dihapus.'); }, function (err) { window.showToast(waitErr(err)); });
+      }, { title: 'Hapus paket gizi?', confirmText: 'Hapus', variant: 'danger' });
+    }, 120);
+  };
+  function gpkTake(id, r) {
+    const m = gpkMember(id);
+    if (!m.id || !r) return;
+    if (r.gizi) m.gizi = r.gizi; else delete m.gizi;
+    if (r.dietitianId) m.dietitianId = r.dietitianId;
+    const el = $('cp-card-wrap');
+    if (el && String(window.selectedMemberId) === String(id)) { setHTML(el, cpCardHtml(m)); paintIcons(); }
+  }
+  // Menunggu jawaban server dengan sengaja: tanggal berakhir dihitung di server.
+  function gpkSend(fn, args, btn, ok) {
+    const id = gpk.id, done = busy($(btn), 'Menyimpan…');
+    adminCall.apply(null, [fn].concat(args)).then(function (r) { done(); gpkTake(id, r); window.closeModal(); window.showToast(ok); },
+      function (err) { done(); const e = $('gpk-err'); if (e) e.textContent = waitErr(err); });
+  }
 })();
