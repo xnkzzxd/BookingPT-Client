@@ -6250,6 +6250,7 @@
     if (window.coaches.length) {
       html += '<button type="button" class="card-flat list-item interactive" id="coach-hours" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.openHoursPage()">' + icon('calendar-clock') + '<span class="grow"><span class="li-title" style="display:block">Jam kerja &amp; cuti</span><span class="li-sub">Atur jam tersedia dan hari libur</span></span>' + icon('chevron-right') + '</button>';
     }
+    html += pageCheckRow();
     // 2026-12-18 (Zan): halaman publik coach (profil, tempat, paket, jam kosong) untuk dibagikan ke calon klien.
     if (window.pageUrl) html += '<button type="button" class="card-flat list-item interactive" id="coach-page" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.pageShareOpen()">' + icon('share-2') + '<span class="grow"><span class="li-title" style="display:block">Bagikan halaman saya</span><span class="li-sub truncate" style="display:block">' + h(String(window.pageUrl).replace(/^https:\/\//, '').replace(/\/$/, '')) + '</span></span>' + icon('chevron-right') + '</button>';
     // T-3406 (Zan 24 Des): "Saya juga melatih online" = muncul di filter Online pencarian coach. Hanya untuk akun dunia
@@ -6287,6 +6288,44 @@
     window.XNK_ONLINE = v;
     optimistic({ q: { mode: 'admin', fn: 'setCoachOnline', args: [v] }, ok: 'Tersimpan.', label: 'Melatih online',
       undo: function () { window.XNK_ONLINE = was; if (el.isConnected) el.checked = was; } });
+  };
+  // T-4002 (Zan 1 Jan 2027): enam isian halaman publik. Satu baris di Coach → Profil, hilang bila semua terisi.
+  // [kunci, ikon, judul, id isian di form coach].
+  const PAGE_ITEMS = [['foto', 'camera', 'Foto', 'coach-photo-file'], ['bio', 'file-text', 'Bio', 'coach-bio'], ['harga', 'receipt', 'Harga paket', ''],
+    ['spesialisasi', 'target', 'Spesialisasi', 'coach-specialty'], ['kota', 'map-pin', 'Kota lain tempat melatih', 'coach-towns'], ['rumah', 'house', 'Melatih di rumah klien', 'coach-home']];
+  // Server yang belum mengenal kota dan kunjungan rumah tidak akan menyimpannya: isiannya baru tampil bila server mengirimnya.
+  const pageFields = () => window.coachesAll.some(c => Array.isArray(c.towns));
+  /** { c, done: {kunci: bool}, n } untuk profil sendiri; null bila tak ada halaman publik atau login coach/dietisien. */
+  function pageCheck() {
+    if (!pageFields() || !window.pageUrl || window.isCoachRole()) return null;
+    const c = coachList().find(x => String(x.id) === String(window.coachSelfId));
+    if (!c) return null;
+    const done = { foto: !!c.photo, bio: !!String(c.bio || '').trim(), spesialisasi: !!String(c.specialty || '').trim(), kota: !!(c.towns && c.towns.length), rumah: !!c.homeVisit,
+      harga: (window.priceListData || []).some(p => Number(p.harga) > 0) };
+    return { c: c, done: done, n: PAGE_ITEMS.filter(x => done[x[0]]).length };
+  }
+  function pageCheckRow() {
+    const k = pageCheck();
+    if (!k || k.n === PAGE_ITEMS.length) return '';
+    return '<button type="button" class="card-flat list-item interactive" id="coach-check" style="width:100%;margin-bottom:16px;text-align:left" onclick="window.pageCheckOpen()">' + icon('list-checks') +
+      '<span class="grow li-title">Halaman Anda ' + k.n + ' dari ' + PAGE_ITEMS.length + '</span>' + icon('chevron-right') + '</button>';
+  }
+  window.pageCheckOpen = function () {
+    const k = pageCheck(); if (!k) return;
+    $('cpm-title').textContent = 'Halaman Anda';
+    setHTML('cpm-body', '<div class="stack" id="page-check" style="gap:8px">' + PAGE_ITEMS.map(x => '<button type="button" class="card-flat list-item interactive" data-k="' + x[0] + '" style="width:100%;text-align:left" onclick="window.pageCheckGo(\'' + x[0] + '\')">' + icon(x[1]) +
+      '<span class="grow li-title">' + x[2] + '</span>' + (k.done[x[0]] ? '<span class="pill">' + icon('check') + 'Sudah</span>' : '<span class="pill soft">Isi</span>') + '</button>').join('') + '</div>');
+    openSheet('sheet-cp-more');
+  };
+  window.pageCheckGo = function (key) {
+    const k = pageCheck(), it = PAGE_ITEMS.find(x => x[0] === key); if (!k || !it) return;
+    if (!it[3]) { window.closeModal(); setTimeout(function () { window.navigate('settings'); ljSettings('paket', 0); }, 320); return; }
+    window.openEditCoachModal(k.c.id);
+    setTimeout(function () {
+      const el = $(it[3]); if (!el) return;
+      (el.closest('.field') || el.closest('.row') || el).scrollIntoView({ block: 'center' });
+      el.focus({ preventScroll: true });
+    }, 320);
   };
   window.pageShareOpen = function () {
     const url = String(window.pageUrl || ''); if (!url) return;
@@ -9269,7 +9308,9 @@
   }
   window.openAddCoachModal = function () {
     $('coach-modal-title').textContent = 'Coach baru';
-    ['coach-edit-id', 'coach-name', 'coach-phone', 'coach-specialty', 'coach-experience', 'coach-bio', 'coach-headline', 'coach-certs', 'coach-achievements', 'coach-location', 'coach-instagram'].forEach(id => { $(id).value = ''; });
+    ['coach-edit-id', 'coach-name', 'coach-phone', 'coach-specialty', 'coach-experience', 'coach-bio', 'coach-headline', 'coach-certs', 'coach-achievements', 'coach-location', 'coach-instagram', 'coach-towns', 'coach-home'].forEach(id => { $(id).value = ''; });
+    $('coach-woman').checked = false;
+    document.querySelectorAll('#modal-add-coach [data-halaman]').forEach(el => { el.classList.toggle('hide', !pageFields()); });
     window.pendingCoachBase64 = null;
     setCoachPreview('');
     openSheet('modal-add-coach');
@@ -9290,6 +9331,9 @@
     $('coach-achievements').value = (c.achievements || []).join(', ');
     $('coach-location').value = c.location || '';
     $('coach-instagram').value = c.instagram || '';
+    $('coach-towns').value = (c.towns || []).join(', ');
+    $('coach-home').value = c.homeVisit || '';
+    $('coach-woman').checked = !!c.woman;
     setCoachPreview(c.photo);
   };
   window.previewCoachPhoto = function (e) {
@@ -9309,6 +9353,7 @@
       bio: $('coach-bio').value, experience: $('coach-experience').value, headline: $('coach-headline').value,
       certifications: $('coach-certs').value, achievements: $('coach-achievements').value,
       location: $('coach-location').value, instagram: $('coach-instagram').value,
+      towns: $('coach-towns').value, homeVisit: $('coach-home').value, woman: $('coach-woman').checked,
       photo: old ? old.photo || '' : '', fotoFileId: old ? old.photoFileId || '' : ''
     };
     if (editId) data.id = editId;
@@ -23899,9 +23944,10 @@ window.trDeep = function trDeep(v) {
         '<section class="fr-box"><button type="button" class="fr-who-head fr-link" onclick="window.finTab(\'pays\')"><h3 class="li-title">Transaksi terakhir</h3>' + icon('chevron-right') + '</button>' + frLastHtml(job ? Math.max(2, 6 - job.list.length) : 7) + '</section></div></div>';
     }
     const o = fin.ov, full = finFull(), n = finOpenList().length;
-    const tile = function (sec, ic, t, sub) { return '<button type="button" class="fr-tile" data-sec="' + sec + '" onclick="window.finTab(\'' + sec + '\')">' + icon(ic) + '<b>' + t + '</b><span class="num">' + h(sub) + '</span></button>'; };
+    const tile = function (sec, ic, t, sub) { return '<button type="button" class="fr-tile" data-sec="' + sec + '" onclick="window.finTab(\'' + sec + '\')">' + icon(ic) + '<b>' + t + '</b><span class="num">' + sub + '</span></button>'; };
+    // 'Keluar&nbsp;' = kunci sendiri di kamus Inggris (Out): 'Keluar' saja di sana berarti Log out.
     return list + '<div class="fr-tiles' + (full ? '' : ' two') + '">' + tile('bills', 'receipt', 'Tagihan', n ? n + ' belum lunas' : 'Semua lunas') +
-      tile('pays', 'arrow-left-right', 'Transaksi', full ? (o ? 'Keluar ' + frRpS(o.keluar) : '') : 'Bulan ini') + (full ? tile('report', 'chart-line', 'Laporan', '12 bulan') : '') + '</div>' +
+      tile('pays', 'arrow-left-right', 'Transaksi', full ? (o ? 'Keluar&nbsp;' + h(frRpS(o.keluar)) : '') : 'Bulan ini') + (full ? tile('report', 'chart-line', 'Laporan', '12 bulan') : '') + '</div>' +
       (full ? '' : frProRow());
   }
   function frProRow() { return '<button type="button" class="fr-job fr-pro" onclick="window.planLockedOpen(\'finance\')"><span class="fr-ic">' + icon('lock') + '</span><span class="fr-t"><b>Laporan & pengeluaran</b></span><b class="fr-sum">Pro</b>' + icon('chevron-right', 'class="fr-chev"') + '</button>'; }
