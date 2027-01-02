@@ -3071,7 +3071,7 @@
       return true;
     } catch (e) { return false; }
   }
-  function clearAdminCache() { gzHub = null; _lsSet('xnk_admin_me', null); window.adminMe = null; _lsSet('xnk_admin_plan', null); window.adminPlan = null; window.adminPasskey = null; window.dashLayout = null; window.offlineClear(); window.aqForget(); window.clientInsight = {}; _lsSet(ADMIN_CACHE_KEY, null); _lsSet('xnk_settings_cache', null); if (window.clearClientCache) window.clearClientCache(); if (window.clearFinCache) window.clearFinCache(); if (window.clearCareCache) window.clearCareCache(); if (window.clearNutCache) window.clearNutCache(); if (window.wlForget) window.wlForget('admin'); if (window.pbForget) window.pbForget(); if (window.obForget) window.obForget('admin'); if (window.liveStop) window.liveStop(); if (window.planBandDraw) window.planBandDraw(); if (window.posterForget) window.posterForget(); }
+  function clearAdminCache() { gzHub = null; _lsSet('xnk_admin_me', null); window.adminMe = null; _lsSet('xnk_admin_plan', null); window.adminPlan = null; window.adminPasskey = null; window.adminGcal = null; window.gkForget(); window.dashLayout = null; window.offlineClear(); window.aqForget(); window.clientInsight = {}; _lsSet(ADMIN_CACHE_KEY, null); _lsSet('xnk_settings_cache', null); if (window.clearClientCache) window.clearClientCache(); if (window.clearFinCache) window.clearFinCache(); if (window.clearCareCache) window.clearCareCache(); if (window.clearNutCache) window.clearNutCache(); if (window.wlForget) window.wlForget('admin'); if (window.pbForget) window.pbForget(); if (window.obForget) window.obForget('admin'); if (window.liveStop) window.liveStop(); if (window.planBandDraw) window.planBandDraw(); if (window.posterForget) window.posterForget(); }
 
   // Bagian utama dimuat dulu; riwayat transaksi, PR, perpanjangan, pengaturan
   // dan omzet menyusul setelah layar tampil.
@@ -3169,6 +3169,7 @@
       if (b) window.setReadonly(b.readonly, 'admin');   // T-2251
       if (b && window.setMovePause) window.setMovePause(b.pause, 'admin');   // T-3133
       if (b) window.adminPasskey = b.passkey || null;   // T-3700: null = mati; {hosts, n}
+      if (b) { window.adminGcal = b.gcal || null; window.gkDraw(); }   // Fase AY: null = mati; {coachId}
       if (b && b.me) window.setAdminMe(b.me);           // Fase AE
       if (b) window.dietitians = Array.isArray(b.dietitians) ? b.dietitians : null;   // Fase AT: null = fitur dietisien mati
       if (b && 'dash' in b && !window.wqStale(snap)) window.dashLayout = b.dash;   // T-3830: susunan Dashboard
@@ -6441,10 +6442,11 @@
       const team = offCoaches();
       const pick = team.length > 1 ? '<select class="select" id="hours-who" aria-label="Coach" onchange="window.openHoursPage({ coachId: this.value })">' + team.map(c => '<option value="' + h(c.id) + '"' + (String(c.id) === String(a.coachId) ? ' selected' : '') + '>' + h(window.coachLabel(c.name)) + '</option>').join('') + '</select>' : '';
       const body = '<div class="stack" style="gap:16px">' + pick + '<div class="card-flat stack" style="gap:4px"><div class="row-between"><p class="eyebrow">Jam kerja</p><button type="button" class="btn btn-secondary btn-sm" id="hours-edit" onclick="window.openHoursEditor()">Ubah</button></div>' + sesiLine + rows + '</div>' +
-        '<div class="card-flat stack" style="gap:4px"><div class="row-between"><p class="eyebrow">Cuti</p><button type="button" class="btn btn-secondary btn-sm" id="hours-off-add" onclick="window.openTimeOffSheet()">' + icon('plus') + 'Tambah</button></div>' + off + '</div></div>';
+        '<div class="card-flat stack" style="gap:4px"><div class="row-between"><p class="eyebrow">Cuti</p><button type="button" class="btn btn-secondary btn-sm" id="hours-off-add" onclick="window.openTimeOffSheet()">' + icon('plus') + 'Tambah</button></div>' + off + '</div>' + window.gkSlotHtml(a.coachId) + '</div>';
       const was = ui.refreshing;
       if (calm) ui.refreshing = true;   // isi diperbarui di tempat, tanpa animasi panel lagi
       try { openDetail('hours', 'Jam kerja & cuti', '', body); } finally { ui.refreshing = was; }
+      window.gkLoad();   // Fase AY: Google Calendar
   }
 
   // Satu baris per hari, dropdown yang sama dengan Jam Operasional (jamBoxHtml, T-3507).
@@ -13989,6 +13991,7 @@
         else if (w.what === 'lonceng' && window.nbOpen) window.nbOpen();
         else if (w.what === 'konsul') window.navigate('gizi-jadwal');
         else if (w.what === 'jadwal') window.navigate('calendar');
+        else if (w.what === 'jam' && window.gkGo) window.gkGo();   // Fase AY: sambungan Google Calendar putus
         else if (w.what === 'ulasan' && window.coachTab) { window.navigate('coaches'); window.coachTab('ulasan'); }
         else if (w.what === 'paket' && window.ppOpen && window.adminPlan) window.ppOpen();   // pengingat bayar paket
         else if (w.what === 'pilih' && window.pkOpen) { window.navigate('dashboard'); window.pkOpen(); }   // pilih klien yang tetap aktif
@@ -17301,7 +17304,7 @@
   // dan lembar "Tersedia di Pro" dengan tombol WhatsApp ke pengelola XNK.
   const PLAN_LABEL = { finance: 'Keuangan lengkap', financeBasic: 'Keuangan dasar', nutrition: 'Gizi', care: 'Asesmen & catatan sesi', photos: 'Foto progres', report: 'Laporan PDF',
     share: 'Kartu bagikan', content: 'Info & tips', programAuto: 'Program otomatis', telegramFull: 'Semua pengingat WhatsApp', templates: 'Template program',
-    classes: 'Kelas grup', coachShare: 'Bagi hasil coach', multiCoach: 'Banyak coach' };
+    classes: 'Kelas grup', coachShare: 'Bagi hasil coach', multiCoach: 'Banyak coach', calendarSync: 'Google Calendar' };
   const PLAN_STUDIO = ['classes', 'coachShare', 'multiCoach'];
   const PLAN_FEATS = Object.keys(PLAN_LABEL);
   window.adminPlan = (function () { try { return JSON.parse(_lsGet('xnk_admin_plan') || 'null'); } catch (e) { return null; } })();
@@ -17351,7 +17354,7 @@
   window.planCardHtml = function () {
     const p = window.adminPlan;
     if (!p || window.isCoachRole()) return '';
-    const off = PLAN_FEATS.filter(function (f) { return (p.on || []).indexOf(f) === -1; });
+    const off = PLAN_FEATS.filter(function (f) { return (p.on || []).indexOf(f) === -1 && (f !== 'calendarSync' || window.adminGcal); });   // Fase AY: disebut hanya di akun yang sudah memakainya
     const cl = p.clients || {}, co = p.coaches || {};
     const today = tzDay();
     const warn = !p.enforced && p.enforceFrom && p.enforceFrom > today;
@@ -19909,7 +19912,7 @@
     ['pro', 'Pro Unlimited', 'Klien tanpa batas · fitur Pro'], ['studio', 'Studio', '5 coach · kelas & bagi hasil']];
   const PP_CYCLES = [['bulanan', 'Bulanan'], ['tahunan', 'Tahunan'], ['lifetime', 'Lifetime']];
   const PP_PER = { bulanan: '/ bulan', tahunan: '/ tahun', lifetime: 'sekali bayar' };
-  const pp = { data: null, at: 0, loading: null, step: 'pilih', tier: '', cycle: 'bulanan', b64: '', busy: false, info: null, code: '', codeBusy: false };
+  const pp = { data: null, at: 0, loading: null, step: 'pilih', tier: '', cycle: 'bulanan', b64: '', busy: false, info: null, code: '', codeBusy: false, order: null, qrAt: 0, tick: 0 };
   // Fase AM (T-3406): akun luar negeri membayar paket dalam dolar AS, jumlah dalam sen (getPlanPay.cur / req.cur).
   const ppUsd = function () { return !!(pp.data && pp.data.cur === 'USD'); };
   const ppRp = function (n, cur) {
@@ -19989,7 +19992,7 @@
     pp.cycle = cu ? cu.cycle : 'bulanan';
     pp.tier = cu ? 'custom' : p.tier && p.tier !== 'free' && !p.trialUntil ? p.tier : '';
     pp.step = pp.data && pp.data.req && pp.data.req.status === 'menunggu' ? 'status' : 'pilih';
-    pp.code = ''; pp.codeBusy = false;
+    pp.code = ''; pp.codeBusy = false; pp.order = null;
     ppDraw();
     window.openSheet('sheet-pp');
     ppInfoLoad('').then(function () { if (pp.step === 'pilih') ppDraw(); });
@@ -20004,6 +20007,81 @@
     if (k === 'tier') pp.tier = v; else pp.cycle = v;
     ppDraw();
   };
+  // T-4207: XNK HQ memberi QRIS dengan jumlah unik (pp.info.auto). Uang masuk → paket menyala sendiri → layar Lunas.
+  // Selama QR tampil, statusnya ditanya lewat getHqInfo({payId}): 5 detik sekali selama 2 menit, lalu 15 detik.
+  // Tanpa auto (atau HQ tidak memberi QR): langkah lama, transfer + foto bukti.
+  window.ppNext = function () {
+    if (pp.busy || !pp.tier) return;
+    pp.order = null;
+    if (ppUsd() || !pp.info || !pp.info.auto) { window.ppGo('bayar'); return; }
+    pp.busy = true; ppDraw();
+    adminCall('getHqInfo', { pay: { tier: pp.tier, cycle: pp.cycle, code: ppCodeOk() ? ppCodeOk().code : '' } }).then(function (i) {
+      pp.busy = false;
+      if (pp.step !== 'pilih') return;
+      pp.order = i && i.order && i.order.qr ? i.order : null;
+      pp.qrAt = Date.now();
+      window.ppGo(pp.order ? 'qris' : 'bayar');
+      ppWatch();
+    }, function (err) { pp.busy = false; ppDraw(); window.showToast(waitErr(err, 'Gagal: ')); });
+  };
+  function ppQrOn() { const el = $('sheet-pp'); return !!(pp.order && (pp.step === 'qris' || pp.step === 'bayar') && ui.sheetOn && el && !el.classList.contains('hide')); }
+  function ppWatch() {
+    clearTimeout(pp.tick);
+    if (!ppQrOn() || document.hidden) return;
+    pp.tick = setTimeout(window.ppCheck, Date.now() - pp.qrAt < 2 * 60e3 ? 5000 : 15000);
+  }
+  window.ppCheck = function () {
+    clearTimeout(pp.tick);
+    if (!ppQrOn() || document.hidden) return;
+    const id = pp.order.id;
+    adminCall('getHqInfo', { payId: id }).then(function (i) {
+      const o = i && i.order;
+      if (!o || !pp.order || pp.order.id !== id || !ppQrOn()) return;
+      if (o.status === 'paid') {
+        pp.order = o; pp.step = 'lunas'; pp.data = null; pp.b64 = ''; pp.busy = false;
+        ppDraw();
+        if (window.loadAllData) window.loadAllData();
+        window.ppLoad(true).catch(function () {});
+      } else if (o.status !== 'open' && pp.step === 'qris') { pp.order = null; window.ppGo('pilih'); window.showToast('QR sudah tidak berlaku. Buat lagi.'); }
+    }, function () { /* dicoba lagi */ }).then(ppWatch);
+  };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && ppQrOn()) window.ppCheck(); });
+  function ppQrDraw(c, px) {
+    const m = window.shareKit.qr(pp.order.qr), n = m.size, q = 3, k = Math.floor(px / (n + q * 2)), side = k * (n + q * 2), x = c.getContext('2d');
+    c.width = side; c.height = side;
+    x.fillStyle = '#fff'; x.fillRect(0, 0, side, side); x.fillStyle = '#000';
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (m.mods[i][j]) x.fillRect((j + q) * k, (i + q) * k, k, k);
+    return c;
+  }
+  window.ppQrSave = function () {
+    const qr = ppQrDraw(document.createElement('canvas'), 900), c = document.createElement('canvas'), x = c.getContext('2d'), w = qr.width;
+    c.width = w; c.height = w + 190;
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(qr, 0, 130);
+    x.fillStyle = '#000'; x.textAlign = 'center';
+    x.font = '700 40px Inter, sans-serif'; x.fillText(pp.order.merchant, w / 2, 70, w - 60);
+    x.font = '800 56px Inter, sans-serif'; x.fillText(ppRp(pp.order.amount), w / 2, 136, w - 60);
+    c.toBlob(function (b) {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'QRIS-paket.png';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 30000);
+      window.showToast('QR disimpan. Buka aplikasi bayar, lalu pilih dari galeri.');
+    }, 'image/png');
+  };
+  function ppDrawQris(body, foot) {
+    const o = pp.order, e = new Date(o.until), day = tzDay(e);
+    setHTML(body, '<div class="pp-total"><span>' + h(o.name) + ' · ' + h(ppCycleName(o.cycle)) + (o.code ? ' · kode ' + h(o.code) : '') + '</span><b>' + h(ppRp(o.amount)) + '</b></div>' +
+      '<div class="pp-qr"><canvas id="pp-qr" role="img" aria-label="QRIS"></canvas><b>' + h(o.merchant) + '</b></div>' +
+      '<button type="button" class="btn btn-secondary btn-block" id="pp-qr-save" onclick="window.ppQrSave()">' + icon('download') + ' Simpan QR</button>' +
+      '<div class="pp-live"><span class="pp-spin" aria-hidden="true"></span><span><b>Menunggu pembayaran</b><span>Paket menyala sendiri. QR berlaku sampai ' + h((day === tzDay() ? 'hari ini' : 'besok') + ' ' + fmtTime(e)) + '.</span></span></div>');
+    setHTML(foot, '<div class="pp-foot2"><button type="button" class="btn btn-secondary" onclick="window.ppGo(\'pilih\')">Kembali</button>' +
+      '<button type="button" class="btn btn-secondary" id="pp-other" onclick="window.ppGo(\'bayar\')">Transfer / kirim bukti</button></div>');
+    ppQrDraw($('pp-qr'), 720);
+  }
+  function ppDrawDone(body, foot) {
+    const o = pp.order, kv = function (k, v) { return '<div class="pp-kv"><span>' + h(k) + '</span><b>' + h(v) + '</b></div>'; };
+    setHTML(body, '<div class="pp-wait" role="status">' + icon('circle-check') + '<b>Lunas</b><span>Paket sudah menyala. Terima kasih.</span></div>' +
+      '<div class="card-flat pp-acc">' + kv('Paket', o.name) + kv('Cara bayar', ppCycleName(o.cycle)) + kv('Jumlah', ppRp(o.amount, 'IDR')) + (o.due ? kv('Aktif sampai', ppDay(o.due)) : '') + '</div>');
+    setHTML(foot, '<button type="button" class="btn btn-primary btn-block" onclick="window.closeModal()">Selesai</button>');
+  }
   window.ppGo = function (step) { pp.step = step; ppDraw(); const b = $('pp-body'); if (b) b.scrollTop = 0; };
 
   function ppPrice() { return pp.tier ? ppQuote(pp.tier, pp.cycle).price : 0; }
@@ -20021,10 +20099,12 @@
     const body = $('pp-body'), foot = $('pp-foot');
     if (!body) return;
     const d = pp.data;
-    $('pp-title').textContent = pp.step === 'bayar' ? 'Bayar' : pp.step === 'status' ? 'Bukti terkirim' : 'Pilih paket';
+    $('pp-title').textContent = pp.step === 'bayar' ? 'Bayar' : pp.step === 'qris' ? 'Bayar' : pp.step === 'lunas' ? 'Pembayaran' : pp.step === 'status' ? 'Bukti terkirim' : 'Pilih paket';
+    if (pp.step === 'lunas') { ppDrawDone(body, foot); paintIcons(); return; }
     if (!d) { setHTML(body, '<div class="skel" style="height:56px"></div><div class="skel" style="height:56px"></div><div class="skel" style="height:56px"></div>'); setHTML(foot, ''); return; }
     if (!d.on) { setHTML(body, '<p class="li-sub">Pembayaran paket tidak tersedia di akun ini.</p>'); setHTML(foot, ''); return; }
     if (pp.step === 'status') ppDrawStatus(body, foot);
+    else if (pp.step === 'qris') ppDrawQris(body, foot);
     else if (pp.step === 'bayar') ppDrawPay(body, foot);
     else ppDrawPick(body, foot);
     paintIcons();
@@ -20099,7 +20179,7 @@
     setHTML(body, (r && r.status === 'tolak' ? '<p class="pp-note bad">' + icon('circle-alert') + '<span>Bukti terakhir ditolak' + (r.note ? ': ' + h(r.note) : '') + '. Kirim lagi di bawah.</span></p>' : '') +
       seg + (pp.cycle === 'tahunan' ? '<p class="pp-hint">Tahunan = 10× bulanan (2 bulan gratis).</p>' : pp.cycle === 'lifetime' ? '<p class="pp-hint">Sekali bayar, tanpa tagihan lagi.</p>' : '') +
       '<div class="pp-tiers">' + rows + '</div>' + ppCodeHtml() + ppInviteHtml());
-    setHTML(foot, '<button type="button" class="btn btn-primary btn-block" id="pp-next"' + (pp.tier ? '' : ' disabled') + ' onclick="window.ppGo(\'bayar\')">Lanjut' + (pp.tier ? ' · ' + h(ppRp(ppPrice())) : '') + '</button>');
+    setHTML(foot, '<button type="button" class="btn btn-primary btn-block" id="pp-next"' + (pp.tier && !pp.busy ? '' : ' disabled') + ' onclick="window.ppNext()">' + (pp.busy ? 'Menyiapkan QR…' : 'Lanjut') + (pp.tier && !pp.busy ? ' · ' + h(ppRp(ppPrice())) : '') + '</button>');
   }
 
   function ppDrawPay(body, foot) {
@@ -20129,11 +20209,11 @@
     const proof = pp.b64
       ? '<div class="pp-proof"><img src="data:image/jpeg;base64,' + pp.b64 + '" alt="Bukti bayar"><button type="button" class="btn btn-secondary" onclick="window.ppPickFile()">' + icon('image') + ' Ganti foto</button></div>'
       : '<button type="button" class="pp-upload" onclick="window.ppPickFile()">' + icon('upload') + '<span><b>Unggah foto bukti</b><span>Tangkapan layar transfer atau struk</span></span></button>';
-    setHTML(body, '<div class="pp-total"><span>' + h(ppTierName(pp.tier)) + ' · ' + h(ppCycleName(pp.cycle)) + (ppCodeOk() ? ' · kode ' + h(ppCodeOk().code) : '') + '</span><b>' + ppMoney(ppQuote(pp.tier, pp.cycle)) + '</b></div>' +
+    setHTML(body, '<div class="pp-total"><span>' + h(ppTierName(pp.tier)) + ' · ' + h(ppCycleName(pp.cycle)) + (ppCodeOk() ? ' · kode ' + h(ppCodeOk().code) : '') + '</span><b>' + (pp.order ? h(ppRp(pp.order.amount)) : ppMoney(ppQuote(pp.tier, pp.cycle))) + '</b></div>' +
       to + '<p class="group-label">Bukti bayar</p>' + proof +
       '<input type="file" id="pp-file" accept="image/*" class="hide" onchange="window.ppFile(this)">' +
       '<p class="pp-hint">Paket aktif setelah bukti dicek, biasanya dalam 1×24 jam.</p>');
-    setHTML(foot, '<div class="pp-foot2"><button type="button" class="btn btn-secondary" onclick="window.ppGo(\'pilih\')">Kembali</button>' +
+    setHTML(foot, '<div class="pp-foot2"><button type="button" class="btn btn-secondary" onclick="window.ppGo(\'' + (pp.order ? 'qris' : 'pilih') + '\')">Kembali</button>' +
       '<button type="button" class="btn btn-primary" id="pp-send"' + (pp.b64 && !pp.busy ? '' : ' disabled') + ' onclick="window.ppSend()">' + (pp.busy ? 'Mengirim…' : 'Kirim bukti') + '</button></div>');
   }
 
@@ -20172,10 +20252,10 @@
   window.ppSend = function () {
     if (pp.busy || !pp.b64 || !pp.tier) return;
     pp.busy = true; ppDraw();
-    adminCall('requestPlanPay', { tier: pp.tier, cycle: pp.cycle, base64: pp.b64, mime: 'image/jpeg', code: ppCodeOk() ? ppCodeOk().code : '' }).then(function (res) {
+    adminCall('requestPlanPay', { tier: pp.tier, cycle: pp.cycle, base64: pp.b64, mime: 'image/jpeg', code: ppCodeOk() ? ppCodeOk().code : '', order: pp.order ? pp.order.id : '' }).then(function (res) {
       pp.busy = false; pp.b64 = '';
       pp.data.req = res.req; pp.at = Date.now();
-      pp.step = 'status'; ppDraw(); ppStatusDrawAll();
+      pp.step = 'status'; pp.order = null; ppDraw(); ppStatusDrawAll();
       window.showToast('Bukti terkirim');
     }, function (err) { pp.busy = false; ppDraw(); window.showToast(waitErr(err, 'Gagal: ')); });
   };
@@ -27563,4 +27643,96 @@ window.trDeep = function trDeep(v) {
       (l.length ? '<div class="gzu-col">' + sec('siap') + sec('tunggu') + '</div>' + sec('dibayar') : '<div class="gzh-0">' + icon('wallet') + '<b>Belum ada paket gizi</b></div>') + '</div>');
     paintIcons();
   }
+
+  // ── Fase AY: Google Calendar coach (docs/kalender/README.md) ────────────────────────────────────────────────────────────
+  // Satu kartu di Jam kerja & cuti, hanya di halaman coach yang login (atau "Ini saya" untuk pemilik). window.adminGcal dari
+  // getAdminBootstrap.gcal: null = mati, tidak ada yang digambar. Izin Google dibuka di browser luar: Google menolak login di
+  // dalam aplikasi. Keadaan sambungan hanya di memori, tidak pernah di localStorage.
+  const gk = { data: null, at: 0, err: '', wait: false };
+  const gkMine = id => !!(window.adminGcal && String(window.adminGcal.coachId) === String(id));
+  window.gkForget = function () { gk.data = null; gk.at = 0; gk.err = ''; gk.wait = false; };
+  window.gkSlotHtml = function (coachId) { return '<div class="card-flat stack gk' + (gkMine(coachId) ? '' : ' hide') + '" id="gk-card">' + (gkMine(coachId) ? gkHtml() : '') + '</div>'; };
+  function gkAgo(d) {
+    const t = Math.max(Date.parse(d.outAt) || 0, Date.parse(d.busyAt) || 0);
+    if (!t) return 'Menyinkronkan…';
+    const m = Math.floor((Date.now() - t) / 60000);
+    return m < 1 ? 'Baru saja disinkronkan' : m < 60 ? 'Disinkronkan ' + m + ' menit lalu' : m < 1440 ? 'Disinkronkan ' + Math.floor(m / 60) + ' jam lalu' : 'Terakhir disinkronkan ' + new Date(t).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  }
+  function gkHtml() {
+    const d = gk.data, locked = window.planLocked('calendarSync');
+    const head = (right, sub) => '<div class="row-between gk-head"><span class="gk-ic" aria-hidden="true">' + icon('calendar-sync') + '</span><div class="grow"><div class="lbl-help"><p class="li-title">Google Calendar</p>' + tipBtn('gk-tip', 'Google Calendar') + '</div>' +
+      (sub ? '<p class="li-sub" id="gk-sub">' + sub + '</p>' : '') + '</div>' + (right || '') + '</div>' +
+      tipText('gk-tip', 'Sesi Anda muncul di kalender terpisah, dengan nama klien dan nomor sesi. Dari kalender utama Anda hanya jam sibuk yang dibaca, bukan judul acaranya. Acara bertanda "Tersedia" di Google tidak menutup jam.<br><br>Mengubah acara di Google tidak mengubah sesi di sini.');
+    if (locked) return head('<button type="button" class="btn btn-outline btn-sm" id="gk-locked" onclick="window.planLockedOpen(\'calendarSync\')">' + icon('lock') + window.planNeed('calendarSync') + '</button>');
+    if (!d) return head('', gk.err ? '' : 'Memeriksa…') + (gk.err ? '<p class="form-error" role="alert">' + h(gk.err) + '</p><button type="button" class="btn btn-outline btn-block" onclick="window.gkLoad(true)">Coba lagi</button>' : '');
+    if (!d.ready) return head('', 'Belum siap dipakai');
+    const go = t => '<button type="button" class="btn btn-primary btn-sm" id="gk-go" onclick="window.gkConnect()">' + t + '</button>';
+    if (!d.linked) return head(go('Sambungkan'), 'Belum tersambung');
+    const off = '<button type="button" class="cp-link gk-off" id="gk-stop" onclick="window.gkStop()">Putuskan</button>';
+    if (d.lost) return head('', '<span class="txt-danger">Izin dicabut di Google</span>') + '<div class="row-between gk-sw">' + off + go('Sambungkan lagi') + '</div>';
+    const sw = (k, can, t) => '<div class="row-between gk-sw"><div class="grow"><p class="li-title">' + t + '</p>' + (can ? '' : '<p class="li-sub">Belum diizinkan di Google</p>') + '</div>' +
+      (can ? '<label class="toggle"><input type="checkbox" id="gk-' + k + '" aria-label="' + t + '"' + (d[k] ? ' checked' : '') + ' onchange="window.gkSet(\'' + k + '\', this)"><span></span></label>'
+        : '<button type="button" class="btn btn-outline btn-sm" onclick="window.gkConnect()">Izinkan</button>') + '</div>';
+    return head('', h(gkAgo(d))) + sw('out', d.canOut, 'Sesi masuk ke Google Calendar') + sw('busy', d.canBusy, 'Acara saya menutup jam booking') + off;
+  }
+  window.gkDraw = function () {
+    const el = $('gk-card');
+    if (!el || ui.detail !== 'hours') return;
+    const on = gkMine(hoursCoachId);
+    el.classList.toggle('hide', !on);
+    setHTML(el, on ? gkHtml() : '');
+    paintIcons();
+  };
+  function gkTake(d) { gk.data = d || null; gk.at = Date.now(); gk.err = ''; window.gkDraw(); }
+  window.gkLoad = function (force) {
+    if (ui.detail !== 'hours' || !gkMine(hoursCoachId) || window.planLocked('calendarSync')) return;
+    if (!force && gk.data && Date.now() - gk.at < 60000) return;
+    if (gk.err) { gk.err = ''; window.gkDraw(); }
+    adminCall('getCalendarSync').then(gkTake, function (e) { if (!gk.data) { gk.err = window.waitErr(e); window.gkDraw(); } });
+  };
+  // Kembali dari browser: coach baru saja memberi izin.
+  ['visibilitychange', 'focus', 'pageshow'].forEach(function (n) {
+    (n === 'visibilitychange' ? document : window).addEventListener(n, function () {
+      if (!gk.wait || document.hidden) return;
+      adminCall('getCalendarSync').then(function (d) {
+        if (!d.linked || d.lost) return;
+        gk.wait = false;
+        if (ui.sheetOn && !$('sheet-gk').classList.contains('hide')) window.closeModal();
+        gkTake(d); window.showToast('Google Calendar tersambung.');
+      }, function () {});
+    });
+  });
+  window.gkGo = function () { window.navigate('coaches'); window.openHoursPage(window.adminGcal ? { coachId: window.adminGcal.coachId } : {}); };
+
+  function gkSheet(title, html) { $('gk-title').textContent = title; setHTML('gk-body', html); paintIcons(); if (!ui.sheetOn) openSheet('sheet-gk'); }
+  window.gkConnect = function () {
+    const step = (ic, t) => '<div class="nb-row"><span class="nb-ic" aria-hidden="true">' + icon(ic) + '</span><span class="nb-txt grow"><span class="li-title">' + t + '</span></span></div>';
+    const body = btn => '<div class="nb-group">' + step('log-in', 'Masuk dengan akun Google Anda') + step('square-check', 'Centang kedua izin') + step('arrow-left', 'Kembali ke sini') + '</div>' + btn;
+    gkSheet('Google Calendar', body('<button type="button" class="btn btn-primary btn-block" disabled>Menyiapkan…</button>'));
+    adminCall('startCalendarSync').then(function (r) {
+      const u = String((r && r.url) || '');
+      if (!safeHttps(u) || !/^https:\/\/accounts\.google\.com\//.test(u)) throw new Error('Google Calendar belum siap di server.');
+      gkSheet('Google Calendar', body('<a class="btn btn-primary btn-block" id="gk-open" target="_blank" rel="noopener" href="' + h(u) + '" onclick="window.gkOpened()">Lanjut ke Google</a>'));
+    }).catch(function (e) { gkSheet('Google Calendar', body('<p class="form-error" role="alert">' + h(window.waitErr(e)) + '</p><button type="button" class="btn btn-outline btn-block" onclick="window.gkConnect()">Coba lagi</button>')); });
+  };
+  window.gkOpened = function () { gk.wait = true; };
+  window.gkSet = function (k, el) {
+    const was = Object.assign({}, gk.data), d = gk.data = Object.assign({}, gk.data);
+    d[k] = !!el.checked;
+    optimistic({ q: { mode: 'admin', fn: 'setCalendarSync', args: [{ out: d.out, busy: d.busy }] }, label: 'Google Calendar',
+      ok: k === 'out' ? (d.out ? 'Sesi dikirim ke Google.' : 'Sesi dihapus dari Google.') : (d.busy ? 'Jam sibuk ditutup untuk klien.' : 'Jam sibuk tidak dipakai lagi.'),
+      then: gkTake, undo: function () { gk.data = was; window.gkDraw(); } });
+  };
+  window.gkStop = function () {
+    gkSheet('Putuskan Google Calendar?', '<p class="li-sub">Sesi di sini tidak berubah.</p>' +
+      '<button type="button" class="btn btn-secondary btn-block" id="gk-keep" onclick="window.gkStopGo(false, this)">Putuskan, biarkan kalendernya</button>' +
+      (gk.data && gk.data.lost ? '' : '<button type="button" class="btn btn-danger btn-block" id="gk-wipe" onclick="window.gkStopGo(true, this)">Putuskan dan hapus kalendernya</button>'));
+  };
+  window.gkStopGo = function (wipe, btn) {
+    const done = busy(btn, 'Memutuskan…');
+    adminCall('stopCalendarSync', wipe).then(function (d) {
+      done(); window.closeModal(); gkTake(d);
+      window.showToast(d.wiped === false ? 'Terputus. Hapus sendiri kalendernya di Google.' : 'Google Calendar terputus.');
+    }, function (e) { done(); window.showToast(window.waitErr(e, 'Gagal: ')); });
+  };
 })();
